@@ -79,10 +79,6 @@ async function savePlan() {
   planOpen.value = false
   show(planForm.date !== date.value ? 'Plan movido de día ✓' : 'Plan guardado ✓')
 }
-async function toggleDone(p: Plan) {
-  haptic('light')
-  await saveRow('plans', { ...p, status: p.status === 'done' ? 'pending' : 'done' })
-}
 async function unschedule(p: Plan) {
   await saveRow('plans', { ...p, day_id: null })
   planOpen.value = false
@@ -143,15 +139,12 @@ async function removePlan(p: Plan) {
       <h2 class="section-title"><NavIcon name="star" :size="18" /> Planes</h2>
       <ul v-if="plans.length" class="card divide-y divide-line/70 px-3 py-1">
         <li v-for="p in plans" :key="p.id" class="flex items-center gap-2 py-2">
-          <button type="button" class="tick" :aria-label="p.status === 'done' ? `Marcar ${p.title} como pendiente` : `Marcar ${p.title} como hecho`" :aria-pressed="p.status === 'done'" @click="toggleDone(p)">
-            <Transition name="pop"><NavIcon v-if="p.status === 'done'" name="check" :size="20" /></Transition>
-          </button>
           <button type="button" class="min-h-11 flex-1 text-left" @click="openPlan(p)">
             <span v-if="p.start_time" class="block text-[13px] text-ink-soft tabular">{{ p.start_time }}</span>
-            <span class="text-[15px]" :class="p.status === 'done' ? 'text-ink-soft line-through decoration-ink-soft/50' : 'font-semibold'">{{ p.title }}</span>
-            <span v-if="p.notes && p.status !== 'done'" class="block text-[13px] text-ink-soft">{{ p.notes }}</span>
+            <span class="text-[15px] font-semibold">{{ p.title }}</span>
+            <span v-if="p.notes" class="block text-[13px] text-ink-soft">{{ p.notes }}</span>
           </button>
-          <a :href="p.maps_url || mapsUrl({ query: `${p.title} ${placeById.get(day.place_id ?? '')?.name ?? ''}` })" target="_blank" rel="noopener" class="grid h-11 w-11 place-items-center rounded-full hover:bg-paper-2" :aria-label="`Ver ${p.title} en el mapa`">
+          <a v-if="p.maps_url" :href="p.maps_url" target="_blank" rel="noopener" class="grid h-11 w-11 place-items-center rounded-full hover:bg-paper-2" :aria-label="`Ver ${p.title} en el mapa`">
             <NavIcon name="pin" :size="18" class="text-ink-soft" />
           </a>
         </li>

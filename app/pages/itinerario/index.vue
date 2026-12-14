@@ -27,11 +27,6 @@ async function saveWho() {
   show(`Listo: ${c.name} ✓`)
 }
 
-/** Días que ya pasaron: se muestran resumidos para que resalte lo que viene. */
-function doneCount(dayId: string) {
-  return (plansByDay.value.get(dayId) ?? []).filter(p => p.status === 'done').length
-}
-
 onMounted(() => {
   // Arrancar mostrando el día de hoy si estamos de viaje.
   nextTick(() => document.getElementById(`dia-${today.value}`)?.scrollIntoView({ block: 'center' }))
@@ -72,8 +67,8 @@ onMounted(() => {
           <NuxtLink v-if="d.date < today" :to="`/itinerario/${d.date}`" class="card block p-3 opacity-75">
             <p class="eyebrow">{{ formatDayShort(d.date) }}</p>
             <p class="text-[15px] font-semibold">{{ d.title || 'Día libre' }}</p>
-            <p v-if="(plansByDay.get(d.id) ?? []).length" class="mt-0.5 flex items-center gap-1 text-[13px] text-ink-soft">
-              <NavIcon name="check" :size="14" /> {{ doneCount(d.id) }} de {{ (plansByDay.get(d.id) ?? []).length }} planes hechos
+            <p v-if="(plansByDay.get(d.id) ?? []).length" class="mt-0.5 text-[13px] text-ink-soft">
+              {{ plansByDay.get(d.id)!.length }} {{ plansByDay.get(d.id)!.length === 1 ? 'plan' : 'planes' }}
             </p>
           </NuxtLink>
 
@@ -87,7 +82,7 @@ onMounted(() => {
               </li>
               <li v-for="p in plansByDay.get(d.id) ?? []" :key="p.id" class="flex gap-2">
                 <span class="w-[42px] shrink-0 tabular text-ink-soft">{{ p.start_time ?? '·' }}</span>
-                <span :class="p.status === 'done' ? 'text-ink-soft line-through decoration-ink-soft/50' : ''">{{ p.title }}</span>
+                <span>{{ p.title }}</span>
               </li>
             </ul>
             <p class="mt-1.5 flex items-center gap-1.5 text-[13px] text-ink-soft">

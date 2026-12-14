@@ -60,7 +60,6 @@ const focusPlan = computed(() => {
   if (!p) return null
   return { id: p.id, label: toMin(p.start_time!) <= nowMin ? 'Ahora' : 'Sigue' }
 })
-const pendingCount = computed(() => todayPlans.value.filter(p => p.status === 'pending').length)
 
 /** Un traslado que sale en las próximas 24 h va después de los planes de hoy; si falta más, al final. */
 const transportSoon = computed(() => {
@@ -195,9 +194,6 @@ const greeting = computed(() => {
           </li>
         </ul>
       </NuxtLink>
-      <p v-if="todayPlans.length" class="mt-1.5 px-1 text-[13px] text-ink-soft">
-        {{ pendingCount ? `${pendingCount} ${pendingCount === 1 ? 'pendiente' : 'pendientes'} de ${todayPlans.length}` : '¡Todo hecho por hoy! 🎉' }}
-      </p>
     </section>
 
     <!-- 4b. Traslado de hoy (sale en menos de 24 h) -->
