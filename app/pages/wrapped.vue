@@ -4,6 +4,9 @@ import { category } from '#shared/money/categories'
 import { formatMoney } from '#shared/money/currency'
 import { closestPoll, tally } from '#shared/plans/polls'
 import { ranked } from '#shared/money/stats'
+import { standings } from '#shared/games/scores'
+import { SPIN_PURPOSE, timesPicked } from '#shared/roulette/spin'
+import { formatDayLong } from '#shared/time/tz'
 import { COUNTRY_FLAGS, COUNTRY_NAMES, topEntry, totalKm, visited } from '#shared/wrapped'
 
 definePageMeta({ layout: false })
@@ -52,10 +55,32 @@ const fiercest = computed(() => {
   const opts = data.poll_options.filter(o => o.poll_id === p.id)
   return { poll: p, t, opts }
 })
-const photos = computed(() => scope.journal.value.filter(j => !j.member_id && j.photo_path).slice(0, 6))
+// Lo que se fue juntando todo el viaje: recién aparece la última noche.
+const { album } = useCamera()
+const photos = computed(() => {
+  // Repartidas por todo el viaje, no las primeras seis
+  const all = album.value
+  const stepBy = Math.max(1, all.length / 6)
+  return Array.from({ length: Math.min(6, all.length) }, (_, k) => all[Math.floor(k * stepBy)]!)
+})
+const { finalDays } = useEnvelopes()
+const envelopeRows = computed(() => finalDays.value.flatMap(d => d.rows))
+const envelopesLost = computed(() => finalDays.value.reduce((s, d) => s + d.lost, 0))
+const bestDay = computed(() => {
+  // "Puntuá el día del 1 al 10": el que mejor promedio tuvo
+  const by = new Map<string, number[]>()
+  for (const r of envelopeRows.value) if (r.card_id === 51 && r.score) by.set(r.date, [...(by.get(r.date) ?? []), r.score])
+  return [...by].map(([date, s]) => ({ date, avg: s.reduce((a, b) => a + b, 0) / s.length })).sort((a, b) => b.avg - a.avg)[0] ?? null
+})
+// Se abre el último día del viaje del grupo, junto con los sobres y las fotos.
+const { results: gameResults, revealOpen: isOpen } = useGames()
+const gameTable = computed(() => (standings(gameResults.value)))
+const wheelTop = computed(() => topEntry(timesPicked(data.roulette_spins, SPIN_PURPOSE), memberIds.value))
+const foodsTried = computed(() => scope.foods.value.filter(f => f.tried))
 
 type Slide = { id: string; bg: string; fg?: string }
 const slides = computed<Slide[]>(() => {
+  if (!isOpen.value) return [{ id: 'cerrado', bg: '#2f1847' }]
   const s: Slide[] = [
     { id: 'intro', bg: '#c62e65' },
     { id: 'lugares', bg: '#624763' },
@@ -65,6 +90,10 @@ const slides = computed<Slide[]>(() => {
   if (topCat.value) s.push({ id: 'categoria', bg: '#9c285d' })
   if (topPayer.value) s.push({ id: 'pagadora', bg: '#972db5' })
   if (fiercest.value) s.push({ id: 'votacion', bg: '#624763' })
+  if (wheelTop.value) s.push({ id: 'ruleta', bg: '#9c285d' })
+  if (foodsTried.value.length) s.push({ id: 'comidas', bg: '#c62e65' })
+  if (gameTable.value.length) s.push({ id: 'juegos', bg: '#972db5' })
+  if (envelopeRows.value.length) s.push({ id: 'sobres', bg: '#624763' })
   if (photos.value.length) s.push({ id: 'fotos', bg: '#2f1847' })
   s.push({ id: 'fin', bg: '#c62e65' })
   return s
@@ -186,11 +215,16 @@ async function exportImage() {
     </div>
 
     <!-- Contenido: tocar a la izquierda vuelve, a la derecha avanza -->
-    <button type="button" class="flex flex-1 flex-col items-center justify-center px-8 text-center" :aria-label="`Historia ${i + 1} de ${slides.length}. Tocá para seguir.`" @click="onTap">
+    <button type="button" class="flex flex-1 flex-col items-center justify-center px-8 text-center" :aria-label="isOpen ? `Historia ${i + 1} de ${slides.length}. Tocá para seguir.` : undefined" @click="onTap">
       <div :key="current.id" class="rise flex w-full max-w-[420px] flex-col items-center gap-4" aria-live="polite">
         <template v-if="!data.loaded || !data.days.length">
           <Sticker name="plane" :size="80" animate />
           <p class="text-[16px]">Juntando los recuerdos…</p>
+        </template>
+        <template v-else-if="current.id === 'cerrado'">
+          <p class="text-[64px]" aria-hidden="true">🔒</p>
+          <h1 class="text-[20px] text-white">Todavía no</h1>
+          <p class="text-[16px] opacity-95">El Wrapped se abre el {{ formatDayLong(data.trip!.end_date) }}, la última noche del viaje.</p>
         </template>
         <template v-else-if="current.id === 'intro'">
           <Sticker name="plane" :size="96" animate />
@@ -246,10 +280,39 @@ async function exportImage() {
         </template>
 
         <template v-else-if="current.id === 'fotos'">
-          <h1 class="text-[20px] text-white">El diario</h1>
+          <h1 class="text-[20px] text-white">{{ album.length }} fotos a ciegas</h1>
           <div class="grid w-full grid-cols-2 gap-3">
-            <PhotoView v-for="(p, k) in photos" :key="p.id" :path="p.photo_path!" :alt="p.text ?? 'Foto del diario'" :rot="k % 2 ? 3 : -3" />
+            <ShotPhoto v-for="(p, k) in photos" :key="p.id" :path="p.storage_path" alt="Foto de la cámara descartable" :date="p.date" :rot="k % 2 ? 3 : -3" />
           </div>
+        </template>
+
+        <template v-else-if="current.id === 'ruleta' && wheelTop">
+          <MemberAvatar :member="memberById.get(wheelTop[0])" :size="96" />
+          <h1 class="text-[20px] text-white">{{ memberById.get(wheelTop[0])?.name }}</h1>
+          <p class="text-[16px] opacity-95">es a la que más veces eligió la ruleta: {{ wheelTop[1] }} {{ wheelTop[1] === 1 ? 'vez' : 'veces' }}.</p>
+        </template>
+
+        <template v-else-if="current.id === 'comidas'">
+          <p class="text-[64px]" aria-hidden="true">🍽️</p>
+          <h1 class="text-[20px] text-white">{{ foodsTried.length }} {{ foodsTried.length === 1 ? 'comida probada' : 'comidas probadas' }}</h1>
+          <p class="text-[15px] opacity-95">{{ foodsTried.slice(0, 12).map(f => f.name).join(' · ') }}</p>
+        </template>
+
+        <template v-else-if="current.id === 'juegos'">
+          <MemberAvatar :member="memberById.get(gameTable[0]!.id)" :size="96" />
+          <h1 class="text-[20px] text-white">{{ memberById.get(gameTable[0]!.id)?.name }} ganó más partidas</h1>
+          <ol class="mt-1 w-full space-y-1 text-left text-[15px]">
+            <li v-for="(g, k) in gameTable" :key="g.id" class="flex justify-between rounded-lg bg-white/15 px-3 py-1.5">
+              <span>{{ k + 1 }}. {{ memberById.get(g.id)?.name }}</span><span class="font-extrabold tabular">{{ g.wins }} de {{ g.played }}</span>
+            </li>
+          </ol>
+        </template>
+
+        <template v-else-if="current.id === 'sobres'">
+          <p class="text-[64px]" aria-hidden="true">💌</p>
+          <h1 class="text-[20px] text-white">{{ envelopeRows.length }} sobres contestados</h1>
+          <p class="text-[16px] opacity-95">y {{ envelopesLost }} perdidos a la medianoche.</p>
+          <p v-if="bestDay" class="rounded-lg bg-white/15 px-4 py-2 text-[15px]">El día mejor puntuado: {{ formatDayLong(bestDay.date) }}, con {{ bestDay.avg.toLocaleString('es-AR', { maximumFractionDigits: 1 }) }}</p>
         </template>
 
         <template v-else-if="current.id === 'fin'">
@@ -260,7 +323,7 @@ async function exportImage() {
       </div>
     </button>
 
-    <div class="safe-bottom flex gap-2 px-4 pb-3">
+    <div v-if="isOpen" class="safe-bottom flex gap-2 px-4 pb-3">
       <button type="button" class="btn btn-secondary flex-1 text-ink" @click="exportImage">Compartir imagen</button>
       <button v-if="i < slides.length - 1" type="button" class="btn btn-secondary flex-1 text-ink" @click="next">Siguiente</button>
       <button v-else type="button" class="btn btn-secondary flex-1 text-ink" @click="i = 0">Ver de nuevo</button>

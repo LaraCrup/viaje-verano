@@ -2,7 +2,11 @@
  * Tipos de las filas tal como viven en la base y en IndexedDB.
  * Montos en unidades menores. Fechas de día "YYYY-MM-DD". Instantes en ISO (UTC).
  */
+import type { EnvelopeKind } from '../envelopes/deck'
+import type { MemeBox, MemeTemplate } from '../games/meme'
+import type { GameId } from '../games/scores'
 import type { SplitMode } from '../money/split'
+import type { SpinMode } from '../roulette/spin'
 import type { TransportKind } from '../time/trip'
 
 export interface SyncMeta {
@@ -236,9 +240,110 @@ export interface Video extends SyncMeta {
   plan_id: string | null
 }
 
-export interface JournalEntry extends SyncMeta {
+// ---- V4 ----
+
+/**
+ * Una foto de la cámara descartable. Se saca a ciegas: nadie la ve hasta la
+ * ceremonia de la última noche, que es cuando se llena revealed_at.
+ */
+export interface CameraShot extends SyncMeta {
+  member_id: string
+  /** Día del viaje que consumió del rollo (fecha local del lugar). */
   date: string
-  member_id: string | null
-  text: string | null
+  shot_at: string
+  tz: string
+  storage_path: string
+  lat: number | null
+  lon: number | null
+  /** Nombre del punto, averiguado con wifi después del disparo. */
+  place_label: string | null
+  place_id: string | null
+  chapter_id: string | null
+  revealed_at: string | null
+  /** Si vino de un sobre "de fotos": entra al rollo sin gastar la del día. */
+  envelope_id?: string | null
+}
+
+// ---- V5 ----
+
+/** El sobre de una persona en un día. Las demás no lo reciben hasta la última noche. */
+export interface Envelope extends SyncMeta {
+  member_id: string
+  date: string
+  card_id: number
+  kind: EnvelopeKind
+  /** Copia de la consigna: si se corrige el mazo, lo contestado no cambia. */
+  prompt: string
+  answer: string | null
+  score: number | null
+  photo_paths: string[]
+  opened_at: string | null
+  answered_at: string | null
+}
+
+export interface RouletteSpin extends SyncMeta {
+  mode: SpinMode
+  purpose: string
+  pool: string[]
+  result: string[][]
+  spun_by: string | null
+  reveal_at: string
+}
+
+export interface GameResult extends SyncMeta {
+  game: GameId
+  date: string
+  players: string[]
+  scores: Record<string, number>
+  detail: Record<string, unknown>
+}
+
+export interface MemeGame extends SyncMeta {
+  host_id: string
+  players: string[]
+  rounds: number
+  templates: MemeTemplate[]
+  round: number
+  force: { round: number; phase: 'vote' | 'results' } | null
+  status: 'playing' | 'done' | 'cancelled'
+}
+
+export interface MemeEntry extends SyncMeta {
+  game_id: string
+  round: number
+  member_id: string
+  template: MemeTemplate
+  boxes: MemeBox[]
+  passes: number
+}
+
+export interface MemeVote extends SyncMeta {
+  game_id: string
+  round: number
+  member_id: string
+  votes: Record<string, number>
+}
+
+export interface Food extends SyncMeta {
+  chapter_id: string | null
+  name: string
+  what: string | null
+  /** null = suelta, se come en cualquier lado. */
+  place_name: string | null
+  maps_url: string | null
   photo_path: string | null
+  tried: boolean
+  added_by: string | null
+  sort: number
+}
+
+/** Privada: la base solo se la entrega a su dueña. */
+export interface WishlistItem extends SyncMeta {
+  member_id: string
+  text: string
+  note: string | null
+  price: string | null
+  url: string | null
+  chapter_id: string | null
+  bought: boolean
 }

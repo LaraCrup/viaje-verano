@@ -22,12 +22,25 @@ export const SYNC_TABLES = [
   'poll_votes',
   'checklist_items',
   'country_info',
-  'journal_entries',
   // V3
   'videos',
+  // V4
+  'camera_shots',
+  // V5
+  'envelopes',
+  'roulette_spins',
+  'game_results',
+  'meme_games',
+  'meme_entries',
+  'meme_votes',
+  'foods',
+  'wishlist_items',
 ] as const
 
 export type SyncTable = (typeof SYNC_TABLES)[number]
+
+/** Lo que es de una sola persona: se borra del celular al cambiar de usuario. */
+export const PRIVATE_TABLES: SyncTable[] = ['envelopes', 'wishlist_items']
 
 /** Tablas que la app solo puede editar (no crear). */
 export const UPDATE_ONLY_TABLES: SyncTable[] = ['members']
@@ -89,6 +102,15 @@ export class TripDB extends Dexie {
   meta!: Table<MetaRow, string>
   files!: Table<FileRow, string>
   videos!: Table<AnyRow, string>
+  camera_shots!: Table<AnyRow, string>
+  envelopes!: Table<AnyRow, string>
+  roulette_spins!: Table<AnyRow, string>
+  game_results!: Table<AnyRow, string>
+  meme_games!: Table<AnyRow, string>
+  meme_entries!: Table<AnyRow, string>
+  meme_votes!: Table<AnyRow, string>
+  foods!: Table<AnyRow, string>
+  wishlist_items!: Table<AnyRow, string>
 
   constructor(name = 'viaje-2026') {
     super(name)
@@ -120,6 +142,21 @@ export class TripDB extends Dexie {
     this.version(2).stores({
       videos: 'id, trip_id',
     })
+    // V4: la cámara descartable
+    this.version(3).stores({
+      camera_shots: 'id, trip_id, [trip_id+member_id], shot_at',
+    })
+    // V5: sobres, ruleta, juegos, qué comer y wishlist. (journal_entries ya no se usa: lo reemplazan los sobres)
+    this.version(4).stores({
+      envelopes: 'id, trip_id',
+      roulette_spins: 'id, trip_id',
+      game_results: 'id, trip_id',
+      meme_games: 'id, trip_id',
+      meme_entries: 'id, trip_id',
+      meme_votes: 'id, trip_id',
+      foods: 'id, trip_id',
+      wishlist_items: 'id, trip_id',
+    })
   }
 
   table_(name: SyncTable | 'trips'): Table<AnyRow, string> {
@@ -145,6 +182,18 @@ export async function getMeta<T>(key: string): Promise<T | undefined> {
 
 export async function setMeta(key: string, value: unknown) {
   await getDb().meta.put({ key, value })
+}
+
+/**
+ * Al cambiar de usuario en el mismo celular: lo privado de la anterior se borra, y también
+ * hasta dónde se había bajado, para que a la nueva le llegue lo suyo desde el principio.
+ */
+export async function wipePrivate() {
+  const db = getDb()
+  for (const t of PRIVATE_TABLES) {
+    await db.table_(t).clear()
+    await db.meta.filter(m => m.key.startsWith('cursor:') && m.key.split(':')[2] === t).delete()
+  }
 }
 
 /** Borra todo lo local (al salir del viaje). */

@@ -15,17 +15,31 @@ const OVERLAP_MS = 2 * 60 * 1000
 
 export type PullStatus = 'done' | 'offline'
 
+/** De a cuántas tablas se piden juntas: de a una, sincronizar tarda demasiado para jugar en vivo. */
+const PARALLEL = 6
+
 export async function pullAll(remote: Remote, tripId: string): Promise<PullStatus> {
-  for (const table of ['trips', ...SYNC_TABLES] as const) {
-    const status = await pullTable(remote, tripId, table)
-    if (status === 'offline') return 'offline'
+  const tables = ['trips', ...SYNC_TABLES] as const
+  for (let i = 0; i < tables.length; i += PARALLEL) {
+    const statuses = await Promise.all(tables.slice(i, i + PARALLEL).map(t => pullTable(remote, tripId, t)))
+    if (statuses.includes('offline')) return 'offline'
   }
   await setMeta(`lastPull:${tripId}`, new Date().toISOString())
   return 'done'
 }
 
+/**
+ * Hasta dónde se bajó cada tabla. Los sobres arrancan de cero una vez por día: los de las
+ * demás se destraban la última noche pero se escribieron antes, así que pidiendo "solo lo
+ * nuevo" no llegarían nunca.
+ */
+export function cursorKey(tripId: string, table: SyncTable | 'trips', now = new Date()): string {
+  const base = `cursor:${tripId}:${table}`
+  return table === 'envelopes' ? `${base}:${now.toISOString().slice(0, 10)}` : base
+}
+
 export async function pullTable(remote: Remote, tripId: string, table: SyncTable | 'trips'): Promise<PullStatus> {
-  const key = `cursor:${tripId}:${table}`
+  const key = cursorKey(tripId, table)
   const cursor = await getMeta<string>(key)
   const since = cursor ? new Date(Date.parse(cursor) - OVERLAP_MS).toISOString() : null
   let offset = 0
@@ -44,13 +58,13 @@ export async function pullTable(remote: Remote, tripId: string, table: SyncTable
   return 'done'
 }
 
-/** Aplica filas que vienen del servidor (pull o Realtime) sin pisar cambios locales pendientes. */
+/** Aplica filas que vienen del servidor sin pisar cambios locales pendientes. */
 export async function applyRemoteRows(table: SyncTable | 'trips', rows: Record<string, any>[]) {
   if (rows.length === 0) return
   const db = getDb()
   const skip = table === 'trips' ? new Set<string>() : await pendingIds(table)
   const fresh = rows.filter(r => !skip.has(r.id)).map(r => normalizeRow(table, r))
-  // Si llega una versión más vieja que la que ya tenemos (Realtime desordenado), se ignora.
+  // Si llega una versión más vieja que la que ya tenemos (dos bajadas cruzadas), se ignora.
   const local = db.table_(table)
   const existing = await local.bulkGet(fresh.map(r => r.id))
   const toPut = fresh.filter((r, i) => {

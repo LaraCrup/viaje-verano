@@ -26,7 +26,7 @@ test('entrar, ver hoy, cargar un gasto y verlo en balances', async ({ page }, in
 
   // Simular un día en Niza
   await page.goto('/?fecha=2027-01-06')
-  await expect(page.getByRole('heading', { name: /Día 17 de 25/ })).toBeVisible()
+  await expect(page.getByText(/Día 17 de 25/)).toBeVisible()
   await expect(page.getByText('Hostel Ozz').first()).toBeVisible()
   await expect(page.getByText(/micro|Micro/).first()).toBeVisible()
   await shot(page, '02-hoy-niza', info.project.name)
@@ -94,4 +94,29 @@ test('dividir mal muestra un error claro', async ({ page }) => {
   await page.locator('input[id^="split-"]').nth(1).fill('30')
   await expect(page.getByRole('alert')).toContainText('Faltan')
   await expect(page.getByRole('button', { name: /Guardar/ })).toBeDisabled()
+})
+
+test('un gasto cargado en un celular aparece enseguida en otro que ya estaba abierto', async ({ page, browser }) => {
+  await login(page)
+  // Recargar: con la sesión ya guardada es como se abre la app siempre, menos la primera vez
+  await page.goto('/gastos?fecha=2027-01-06')
+  await page.waitForTimeout(2500)
+  const errors: string[] = []
+  page.on('console', m => m.type() === 'error' && errors.push(m.text()))
+
+  const ctx = await browser.newContext({ locale: 'es-AR', timezoneId: 'America/Argentina/Buenos_Aires' })
+  const otra = await ctx.newPage()
+  await login(otra, 'Juli')
+  const que = `Helado ${Date.now()}`
+  await otra.goto('/gastos/nuevo?fecha=2027-01-06')
+  await otra.getByLabel('¿Cuánto?').fill('12')
+  await otra.getByLabel('Moneda').selectOption('EUR')
+  await otra.getByRole('radio', { name: /Comida/ }).click()
+  await otra.getByLabel(/En qué/).fill(que)
+  await otra.getByRole('button', { name: /Guardar/ }).click()
+
+  // Mucho menos que los 30 segundos de la sincronización de fondo: tiene que ser por tiempo real
+  await expect(page.getByRole('link', { name: new RegExp(`${que}.*EUR 12,00`) })).toBeVisible({ timeout: 6000 })
+  expect(errors).toEqual([])
+  await ctx.close()
 })

@@ -31,6 +31,20 @@ const todayPlans = computed(() => (day.value ? scope.plans.value.filter(p => p.d
 const { weather } = useWeather(place)
 const ready = computed(() => data.loaded && !!data.trip)
 
+// Cámara descartable: el recordatorio de la foto del día y, al final, el revelado.
+const { roll: camRoll, shotToday: camShotToday, revealOpen: camRevealOpen, pending: camPending } = useCamera()
+
+// El sobre de hoy y, al final, el momento de abrirlos todos.
+const { pendingToday: envelopesPending, revealOpen: envelopesOpen } = useEnvelopes()
+
+/** Lo que se usa a mitad del día, a un toque. */
+const SHORTCUTS = [
+  { to: '/ruleta', label: 'Ruleta', e: '🎡' },
+  { to: '/juegos', label: 'Juegos', e: '🎲' },
+  { to: '/planes?tab=comer', label: 'Qué comer', e: '🍽️' },
+  { to: '/wishlist', label: 'Wishlist', e: '🛍️' },
+]
+
 /** Primer destino real del viaje (el primer capítulo fuera de casa: Israel, no "Ida"). */
 const firstDestination = computed(() => {
   const home = trip.value?.home_tz
@@ -136,7 +150,8 @@ const greeting = computed(() => {
 
       <div v-if="phase?.phase === 'after'" class="mt-4 flex gap-2">
         <NuxtLink to="/gastos/balances" class="btn btn-secondary flex-1">Balances</NuxtLink>
-        <NuxtLink to="/wrapped" class="btn btn-primary flex-1">Wrapped ✨</NuxtLink>
+        <!-- A la que vuelve antes, el Wrapped le aparece recién cuando termina el viaje de todas -->
+        <NuxtLink v-if="envelopesOpen" to="/wrapped" class="btn btn-primary flex-1">Wrapped ✨</NuxtLink>
       </div>
     </section>
 
@@ -153,6 +168,58 @@ const greeting = computed(() => {
       </span>
     </NuxtLink>
 
+    <!-- Cámara descartable: te falta la foto de hoy -->
+    <NuxtLink
+      v-if="phase?.phase === 'during' && camRoll.canShoot && !camShotToday"
+      to="/camara"
+      class="mt-3 flex items-center gap-3 rounded-[var(--radius-card)] bg-amethyst p-4 text-white"
+    >
+      <span class="text-[22px] leading-none" aria-hidden="true">📸</span>
+      <span class="min-w-0 flex-1">
+        <span class="block font-display font-extrabold">Te falta la foto de hoy</span>
+        <span class="block text-[14px] text-blush">
+          {{ camRoll.left }} {{ camRoll.left === 1 ? 'foto' : 'fotos' }} en el rollo. A ciegas, se revela al final.
+        </span>
+      </span>
+      <NavIcon name="chevron" :size="18" class="shrink-0 text-blush" />
+    </NuxtLink>
+
+    <!-- La última noche: la ceremonia -->
+    <NuxtLink
+      v-else-if="camRevealOpen && camPending"
+      to="/camara/revelado"
+      class="mt-3 flex items-center gap-3 rounded-[var(--radius-card)] bg-amethyst p-4 text-white"
+    >
+      <span class="text-[22px] leading-none" aria-hidden="true">🎞️</span>
+      <span class="min-w-0 flex-1">
+        <span class="block font-display font-extrabold">Llegó la noche del revelado</span>
+        <span class="block text-[14px] text-blush">Se abren las fotos de las seis, de a una.</span>
+      </span>
+      <NavIcon name="chevron" :size="18" class="shrink-0 text-blush" />
+    </NuxtLink>
+
+    <!-- El sobre de hoy sin contestar -->
+    <NuxtLink
+      v-if="phase?.phase === 'during' && envelopesPending.length"
+      to="/sobres"
+      class="mt-3 flex items-center gap-3 rounded-[var(--radius-card)] bg-primary-soft p-4"
+    >
+      <span class="text-[22px] leading-none" aria-hidden="true">💌</span>
+      <span class="min-w-0 flex-1">
+        <span class="block font-display font-extrabold text-primary-dark">{{ envelopesPending.length > 1 ? `Tenés ${envelopesPending.length} sobres` : 'Tenés un sobre' }}</span>
+        <span class="block text-[14px] text-ink-soft">A la medianoche se {{ envelopesPending.length > 1 ? 'pierden' : 'pierde' }}.</span>
+      </span>
+      <NavIcon name="chevron" :size="18" class="shrink-0 text-ink-soft" />
+    </NuxtLink>
+    <NuxtLink v-if="envelopesOpen" to="/sobres/final" class="mt-3 flex items-center gap-3 rounded-[var(--radius-card)] bg-primary p-4 text-white">
+      <span class="text-[22px] leading-none" aria-hidden="true">💌</span>
+      <span class="min-w-0 flex-1">
+        <span class="block font-display font-extrabold">Se abren los sobres</span>
+        <span class="block text-[14px]">Todo lo que escribieron en el viaje, día por día.</span>
+      </span>
+      <NavIcon name="chevron" :size="18" class="shrink-0" />
+    </NuxtLink>
+
     <!-- 3. Gastos: tu balance + cargar uno, juntos -->
     <section class="card mt-3 flex items-center gap-3 p-3 pl-4">
       <NuxtLink v-if="me" to="/gastos/balances" class="min-w-0 flex-1">
@@ -163,6 +230,12 @@ const greeting = computed(() => {
         <NavIcon name="plus" :size="20" /> Gasto
       </NuxtLink>
     </section>
+
+    <nav class="mt-3 grid grid-cols-4 gap-2" aria-label="Accesos rápidos">
+      <NuxtLink v-for="s in SHORTCUTS" :key="s.to" :to="s.to" class="card grid place-items-center gap-1 px-1 py-3 text-center text-[12px] font-bold">
+        <span class="text-[22px] leading-none" aria-hidden="true">{{ s.e }}</span>{{ s.label }}
+      </NuxtLink>
+    </nav>
 
     <!-- 4. Planes de hoy -->
     <section v-if="phase?.phase === 'during'">

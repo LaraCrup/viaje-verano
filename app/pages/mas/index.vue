@@ -9,11 +9,50 @@ const { canSwitch, signOut } = useSession()
 const { show } = useToast()
 const nuxtApp = useNuxtApp()
 
+const SECTIONS = [
+  {
+    title: 'Para jugar y guardar',
+    links: [
+      { to: '/sobres', label: 'Sobres del día', e: '💌' },
+      { to: '/camara', label: 'Cámara descartable', e: '📸' },
+      { to: '/juegos', label: 'Juegos', e: '🎲' },
+      { to: '/ruleta', label: 'Ruleta', e: '🎡' },
+      { to: '/wrapped', label: 'Wrapped del viaje', e: '✨' },
+    ],
+  },
+  {
+    title: 'El viaje',
+    links: [
+      { to: '/wishlist', label: 'Mi wishlist', e: '🛍️' },
+      { to: '/listas', label: 'Valija y listas', e: '🧳' },
+      { to: '/info', label: 'Info útil por país', e: '🧭' },
+      { to: '/seguros', label: 'Seguro de viaje', e: '🛡️' },
+      { to: '/alojamientos', label: 'Alojamientos', e: '🛏️' },
+      { to: '/traslados', label: 'Traslados', e: '✈️' },
+    ],
+  },
+]
+
+const { state: push, busy: pushBusy, refresh: refreshPush, enable: enablePush, disable: disablePush } = usePush()
+onMounted(() => void refreshPush())
+async function togglePush() {
+  if (push.value === 'on') {
+    await disablePush()
+    show('Aviso desactivado')
+    return
+  }
+  const error = await enablePush()
+  show(error ?? 'Listo: te avisamos a las 20', error ? 'warn' : 'ok')
+}
+
 const downloading = ref('')
 async function downloadAll() {
   const paths = [
     ...data.attachments.map(a => a.storage_path),
     ...data.expenses.map(e => e.receipt_path).filter(Boolean) as string[],
+    ...data.foods.map(f => f.photo_path).filter(Boolean) as string[],
+    // De la cámara, solo las ya reveladas: las otras no se bajan ni por error.
+    ...data.camera_shots.filter(s => s.revealed_at).map(s => s.storage_path),
   ]
   downloading.value = 'Bajando…'
   const n = await prefetchFiles(paths, (d, t) => (downloading.value = `Bajando ${d} de ${t}…`))
@@ -69,21 +108,29 @@ function install() {
     </section>
 
     <!-- Secciones -->
-    <nav class="card mt-4 divide-y divide-dashed divide-line p-0" aria-label="Más secciones">
-      <NuxtLink v-for="l in [
-        { to: '/diario', label: 'Diario del viaje', e: '📔' },
-        { to: '/listas', label: 'Valija y listas', e: '🧳' },
-        { to: '/info', label: 'Info útil por país', e: '🧭' },
-        { to: '/seguros', label: 'Seguro de viaje', e: '🛡️' },
-        { to: '/alojamientos', label: 'Alojamientos', e: '🛏️' },
-        { to: '/traslados', label: 'Traslados', e: '✈️' },
-        { to: '/wrapped', label: 'Wrapped del viaje', e: '✨' },
-      ]" :key="l.to" :to="l.to" class="flex min-h-13 items-center gap-3 px-4 py-3 text-[15px] font-semibold">
+    <nav v-for="g in SECTIONS" :key="g.title" :aria-label="g.title">
+      <h2 class="section-title">{{ g.title }}</h2>
+      <div class="card divide-y divide-dashed divide-line p-0">
+      <NuxtLink v-for="l in g.links" :key="l.to" :to="l.to" class="flex min-h-13 items-center gap-3 px-4 py-3 text-[15px] font-semibold">
         <span aria-hidden="true" class="text-[18px]">{{ l.e }}</span>
         <span class="flex-1">{{ l.label }}</span>
         <NavIcon name="chevron" :size="18" class="text-ink-soft" />
       </NuxtLink>
+      </div>
     </nav>
+
+    <!-- Aviso de las 20hs -->
+    <template v-if="push !== 'unsupported'">
+      <h2 class="section-title">Aviso de las 20hs</h2>
+      <section class="card">
+        <p class="text-[14px] text-ink-soft">Durante el viaje, si a las 20 te falta la foto o el sobre del día, te llega un aviso.</p>
+        <p v-if="push === 'needs-install'" class="mt-2 text-[14px] font-semibold">Primero agregá la app al inicio del iPhone y abrila desde ahí.</p>
+        <p v-else-if="push === 'blocked'" class="mt-2 text-[14px] font-semibold">Están bloqueados. Se activan en los ajustes del celular, en las notificaciones de esta app.</p>
+        <button v-else type="button" class="btn btn-block mt-3" :class="push === 'on' ? 'btn-secondary' : 'btn-primary'" :disabled="pushBusy" @click="togglePush">
+          {{ pushBusy ? 'Un segundo…' : push === 'on' ? 'Desactivar el aviso' : 'Activar el aviso' }}
+        </button>
+      </section>
+    </template>
 
     <!-- Offline -->
     <h2 class="section-title">Sin conexión</h2>

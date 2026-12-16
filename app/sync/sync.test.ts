@@ -1,8 +1,8 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { getDb, setDb, TripDB, type SyncTable } from './db'
+import { getDb, getMeta, setDb, setMeta, TripDB, wipePrivate, type SyncTable } from './db'
 import { enqueue, flush, pendingCount, softDelete } from './outbox'
-import { applyRemoteRows, pullAll } from './pull'
+import { applyRemoteRows, cursorKey, pullAll } from './pull'
 import type { Remote, RemoteResult } from './remote'
 
 const TRIP = 'trip-1'
@@ -197,5 +197,26 @@ describe('bajada de cambios', () => {
     const server = new FakeServer()
     server.online = false
     expect(await pullAll(server, TRIP)).toBe('offline')
+  })
+
+  it('los sobres se vuelven a pedir enteros una vez por día, para que lleguen los que se destraban al final', async () => {
+    const at = (iso: string) => cursorKey(TRIP, 'envelopes', new Date(iso))
+    expect(at('2027-01-13T22:00:00Z')).toBe(at('2027-01-13T08:00:00Z'))
+    expect(at('2027-01-14T01:00:00Z')).not.toBe(at('2027-01-13T22:00:00Z'))
+    expect(cursorKey(TRIP, 'plans')).toBe(`cursor:${TRIP}:plans`)
+  })
+
+  it('al cambiar de usuario se borra lo privado y se vuelve a bajar desde cero', async () => {
+    const server = new FakeServer()
+    await server.upsert('wishlist_items', { id: 'w1', trip_id: TRIP, text: 'Botas' })
+    await server.upsert('plans', { id: 'p1', trip_id: TRIP, title: 'A' })
+    await pullAll(server, TRIP)
+    await setMeta(cursorKey(TRIP, 'envelopes'), '2027-01-01T00:00:00Z')
+    await wipePrivate()
+    expect(await getDb().wishlist_items.count()).toBe(0)
+    expect(await getDb().plans.count()).toBe(1)
+    expect(await getMeta(cursorKey(TRIP, 'wishlist_items'))).toBeUndefined()
+    expect(await getMeta(cursorKey(TRIP, 'envelopes'))).toBeUndefined()
+    expect(await getMeta(cursorKey(TRIP, 'plans'))).toBeTruthy()
   })
 })

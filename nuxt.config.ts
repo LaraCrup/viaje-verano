@@ -24,6 +24,8 @@ export default defineNuxtConfig({
       supabaseUrl: '',
       supabaseKey: '',
       tripSlug: 'viaje-2026',
+      // Clave pública de los avisos (la privada es un secret de la edge function "avisos").
+      vapidKey: 'BKro06DRUfQSp0GFbo6izYj1lYaFKgg1nvQjb8S90WT3AThcWCYhaYNTPlqUYaURnl7l84pmRNkdEphbnUhYlhQ',
     },
   },
 
@@ -89,13 +91,12 @@ export default defineNuxtConfig({
         { src: '/maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
       ],
     },
-    generateSW: {
-      // Toda la app (pantallas, fuentes, íconos) queda guardada: abre sin señal.
-      navigateFallback: '/',
-      globPatterns: ['**/*.{js,css,html,svg,png,ico,woff,woff2,webmanifest}'],
-      // Los datos NO pasan por acá: viven en IndexedDB (app/sync).
-      runtimeCaching: [],
-      cleanupOutdatedCaches: true,
+    // Service worker propio: guarda toda la app para abrir sin señal y muestra el aviso de las 20hs.
+    strategies: 'buildSW',
+    filename: 'sw.js',
+    buildSW: {
+      swSrc: 'app/service-worker/sw.js',
+      globPatterns: ['**/*.{js,css,html,svg,png,ico,woff,woff2}'],
     },
     client: {
       installPrompt: true,

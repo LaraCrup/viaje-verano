@@ -6,7 +6,7 @@
  * nombre + PIN del grupo.
  */
 import { sb } from '~/lib/supabase'
-import { getDb, wipeLocal } from '~/sync/db'
+import { getDb, wipeLocal, wipePrivate } from '~/sync/db'
 
 export interface LocalSession {
   tripId: string
@@ -97,6 +97,7 @@ export function useSession() {
   async function signOut(opts: { wipe?: boolean } = {}) {
     persist(null)
     if (opts.wipe) await wipeLocal()
+    else await wipePrivate()
   }
 
   return {

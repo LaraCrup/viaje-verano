@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Ideas por ciudad (pendiente/hecho, quién lo propuso, Maps) y votaciones rápidas.
+// Ideas por ciudad (pendiente/hecho, quién lo propuso, Maps), votaciones rápidas, qué comer y links guardados.
 import { isPollOpen, tally, toggleVote } from '#shared/plans/polls'
 import type { Plan, Poll } from '#shared/types/domain'
 import { formatDayShort } from '#shared/time/tz'
@@ -12,11 +12,11 @@ const scope = useScope()
 const { now, today } = useNow()
 const { show } = useToast()
 
-const tab = computed<'ideas' | 'votar' | 'guardados'>({
+const tab = computed<'ideas' | 'votar' | 'comer' | 'guardados'>({
   get: () => {
     // Un link compartido desde TikTok / Instagram (Android) llega como ?url= o ?text=
     if (route.query.tab === 'guardados' || route.query.url || route.query.text) return 'guardados'
-    return route.query.tab === 'votar' ? 'votar' : 'ideas'
+    return route.query.tab === 'votar' || route.query.tab === 'comer' ? route.query.tab : 'ideas'
   },
   set: v => router.replace({ query: v === 'ideas' ? {} : { tab: v } }),
 })
@@ -181,12 +181,13 @@ function pollFromGroup(label: string, items: Plan[]) {
   <div>
     <PageHeader title="Planes" sticker="pin" />
 
-    <div class="mb-4 flex gap-2" role="tablist" aria-label="Planes">
-      <button type="button" role="tab" class="chip" :aria-selected="tab === 'ideas'" :class="tab === 'ideas' ? 'is-on' : ''" @click="tab = 'ideas'">Ideas</button>
-      <button type="button" role="tab" class="chip" :aria-selected="tab === 'votar'" :class="tab === 'votar' ? 'is-on' : ''" @click="tab = 'votar'">
+    <div class="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4" role="tablist" aria-label="Planes">
+      <button type="button" role="tab" class="chip shrink-0" :aria-selected="tab === 'ideas'" :class="tab === 'ideas' ? 'is-on' : ''" @click="tab = 'ideas'">Ideas</button>
+      <button type="button" role="tab" class="chip shrink-0" :aria-selected="tab === 'votar'" :class="tab === 'votar' ? 'is-on' : ''" @click="tab = 'votar'">
         Votaciones<template v-if="polls.filter(p => p.open && !p.mine.length).length"> ({{ polls.filter(p => p.open && !p.mine.length).length }})</template>
       </button>
-      <button type="button" role="tab" class="chip" :aria-selected="tab === 'guardados'" :class="tab === 'guardados' ? 'is-on' : ''" @click="tab = 'guardados'">
+      <button type="button" role="tab" class="chip shrink-0" :aria-selected="tab === 'comer'" :class="tab === 'comer' ? 'is-on' : ''" @click="tab = 'comer'">Qué comer</button>
+      <button type="button" role="tab" class="chip shrink-0" :aria-selected="tab === 'guardados'" :class="tab === 'guardados' ? 'is-on' : ''" @click="tab = 'guardados'">
         Guardados<template v-if="scope.videos.value.length"> ({{ scope.videos.value.length }})</template>
       </button>
     </div>
@@ -274,6 +275,9 @@ function pollFromGroup(label: string, items: Plan[]) {
       </section>
       <button type="button" class="btn btn-primary btn-block mt-6" @click="openPoll()"><NavIcon name="plus" :size="20" /> Nueva votación</button>
     </template>
+
+    <!-- QUÉ COMER -->
+    <ComidasTab v-else-if="tab === 'comer'" />
 
     <!-- GUARDADOS (TikToks, Reels, publicaciones, links) -->
     <GuardadosTab v-else />

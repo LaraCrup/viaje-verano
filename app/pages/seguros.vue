@@ -2,10 +2,9 @@
 // Seguro de viaje de cada una: el archivo de la póliza (PDF o foto). Cada una sube el suyo
 // y todas pueden abrirlos (sirve si hay una emergencia). Se guardan en el celular al abrirlos.
 import type { Attachment } from '#shared/types/domain'
-import { storeFile } from '~/sync/files'
 
 const { data, me } = useTripData()
-const { tripId } = useSession()
+const { uploading, attach } = useAttach()
 const { show } = useToast()
 
 // Vos primero, después el resto en el orden de siempre
@@ -17,28 +16,7 @@ const people = computed(() => {
 })
 const loaded = computed(() => people.value.filter(p => p.files.length).length)
 
-const uploading = ref(false)
-async function onFile(ev: Event) {
-  const input = ev.target as HTMLInputElement
-  const files = [...(input.files ?? [])]
-  if (!files.length || !me.value) return
-  uploading.value = true
-  for (const f of files) {
-    const stored = await storeFile(tripId.value, 'seguros', f)
-    await saveRow('attachments', {
-      owner_type: 'insurance',
-      owner_id: me.value.id,
-      member_id: me.value.id,
-      storage_path: stored.path,
-      mime: stored.mime,
-      name: f.name,
-      size_bytes: stored.size,
-    })
-  }
-  uploading.value = false
-  input.value = ''
-  show('Seguro guardado ✓')
-}
+const onFile = (ev: Event) => me.value && attach(ev, 'seguros', { owner_type: 'insurance', owner_id: me.value.id, member_id: me.value.id })
 
 async function remove(a: Attachment) {
   if (!confirm(`¿Sacar “${a.name ?? 'el archivo'}”?`)) return
@@ -70,7 +48,10 @@ async function remove(a: Attachment) {
         <ul v-if="files.length" class="mt-3 space-y-2 border-t border-dashed border-line pt-3">
           <li v-for="a in files" :key="a.id" class="flex items-center gap-3">
             <FileThumb :path="a.storage_path" :mime="a.mime" :name="a.name" :size="48" />
-            <span class="min-w-0 flex-1 truncate text-[14px] font-semibold">{{ a.name ?? 'Seguro' }}</span>
+            <div class="min-w-0 flex-1">
+              <p class="truncate text-[14px] font-semibold">{{ a.name ?? 'Seguro' }}</p>
+              <p v-if="fileIssueText(a.storage_path)" class="text-[13px] text-bad">{{ fileIssueText(a.storage_path) }}</p>
+            </div>
             <button v-if="member.id === me?.id" type="button" class="grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-paper-2" :aria-label="`Sacar ${a.name ?? 'archivo'}`" @click="remove(a)">
               <NavIcon name="trash" :size="16" />
             </button>
@@ -83,6 +64,7 @@ async function remove(a: Attachment) {
           <NavIcon name="plus" :size="18" /> {{ uploading ? 'Guardando…' : files.length ? 'Agregar otro archivo' : 'Subir mi seguro' }}
           <input type="file" accept="image/*,application/pdf" multiple class="sr-only" @change="onFile">
         </label>
+        <p v-if="member.id === me?.id" class="mt-2 text-center text-[13px] text-ink-soft">Podés subir varios: elegilos juntos o de a uno.</p>
       </li>
     </ul>
   </div>

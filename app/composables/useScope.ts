@@ -1,6 +1,6 @@
 /**
  * Lo que le toca ver a la integrante de este celular: solo las etapas del viaje donde está
- * (días, traslados, alojamientos, planes, votaciones, diario, info por país y gastos de esas etapas).
+ * (días, traslados, alojamientos, planes, votaciones, comidas, info por país y gastos de esas etapas).
  * Los balances NO pasan por acá: se calculan con todos los gastos para que las cuentas den.
  * Es una cuestión de qué se muestra, no de permisos de la base.
  */
@@ -32,7 +32,7 @@ export function useScope() {
   const plans = computed(() => data.plans.filter(p => chapterOk(p.chapter_id)))
   const polls = computed(() => data.polls.filter(p => chapterOk(p.chapter_id)))
   const expenses = computed(() => data.expenses.filter(e => expenseVisible(e, visibleIds.value, meId.value)))
-  const journal = computed(() => data.journal_entries.filter(j => dateOk(j.date)))
+  const foods = computed(() => data.foods.filter(f => chapterOk(f.chapter_id)))
   const videos = computed(() => data.videos.filter(v => chapterOk(v.chapter_id)))
 
   /** Países que le tocan (por las ciudades de sus días y capítulos), para Info útil. */
@@ -61,5 +61,5 @@ export function useScope() {
     return membersOfChapter(chapterForDate(date)?.id)
   }
 
-  return { chapters, days, stays, transports, plans, polls, expenses, journal, videos, countries, window, chapterOk, dateOk, membersOfChapter, membersOnDate }
+  return { chapters, days, stays, transports, plans, polls, expenses, foods, videos, countries, window, chapterOk, dateOk, membersOfChapter, membersOnDate }
 }

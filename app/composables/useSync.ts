@@ -8,10 +8,10 @@
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { liveQuery } from 'dexie'
 import { sb } from '~/lib/supabase'
-import { getDb, SYNC_TABLES } from '~/sync/db'
+import { getDb, SYNC_TABLES, type SyncTable } from '~/sync/db'
 import { uploadPendingFiles } from '~/sync/files'
 import { flush } from '~/sync/outbox'
-import { applyRemoteRows, pullAll } from '~/sync/pull'
+import { pullAll, pullTable } from '~/sync/pull'
 import { abortInflight, supabaseRemote } from '~/sync/remote'
 
 export const syncState = reactive({
@@ -72,6 +72,8 @@ async function syncNow(): Promise<void> {
       if (pulled === 'done') {
         syncState.lastSync = new Date().toISOString()
         needsPull = false
+        // El canal no siempre se reabre solo (p. ej. si la credencial venció sin señal).
+        if (syncState.realtime === 'error') void subscribeRealtime(tripIdActive)
       }
     }
   } finally {
@@ -86,24 +88,64 @@ export function syncSoon(ms = 400) {
   soon = setTimeout(() => void syncNow(), ms)
 }
 
-function subscribeRealtime(tripId: string) {
-  channel?.unsubscribe()
-  let ch = sb().channel(`trip:${tripId}`)
-  for (const table of SYNC_TABLES) {
-    ch = ch.on('postgres_changes', { event: '*', schema: 'public', table, filter: `trip_id=eq.${tripId}` }, payload => {
-      if (payload.new && 'id' in payload.new) void applyRemoteRows(table, [payload.new as Record<string, any>])
-    })
-  }
-  channel = ch.subscribe(status => {
-    if (status === 'SUBSCRIBED') {
-      syncState.realtime = 'on'
-      // Lo que pasó mientras no estábamos conectadas no llega por Realtime: se baja.
-      if (needsPull) syncSoon(0)
-    } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-      syncState.realtime = 'error'
-      needsPull = true
+/**
+ * Realtime solo avisa QUÉ tabla cambió; las filas se bajan con la consulta de siempre.
+ * Lo que trae el aviso no es confiable: las columnas char(3) llegan cortadas ("E" por "EUR",
+ * y con eso Gastos no se puede dibujar) y los campos largos que no cambiaron pueden faltar.
+ */
+const dirty = new Set<SyncTable>()
+let dirtyTimer: ReturnType<typeof setTimeout> | null = null
+function changed(table: SyncTable) {
+  dirty.add(table)
+  dirtyTimer ??= setTimeout(() => {
+    dirtyTimer = null
+    const tables = [...dirty]
+    dirty.clear()
+    // Si falla, lo trae la sincronización de cada 30 segundos.
+    void refreshTables(tables).catch(() => {})
+  }, 80)
+}
+
+let connecting = false
+
+async function subscribeRealtime(tripId: string) {
+  if (connecting) return
+  connecting = true
+  try {
+    const old = channel
+    channel = null
+    if (old) await sb().removeChannel(old)
+
+    // La credencial tiene que estar puesta ANTES de conectarse: sin ella el servidor dice "ok"
+    // pero no manda nada (RLS), y con la sesión ya guardada la librería no la pone sola.
+    const { data } = await sb().auth.getSession()
+    if (!data.session) throw new Error('sin credencial')
+    await sb().realtime.setAuth()
+    if (tripIdActive !== tripId) return
+
+    let ch = sb().channel(`trip:${tripId}`)
+    for (const table of SYNC_TABLES) {
+      ch = ch.on('postgres_changes', { event: '*', schema: 'public', table, filter: `trip_id=eq.${tripId}` }, () => changed(table))
     }
-  })
+    channel = ch
+    ch.subscribe(status => {
+      if (channel !== ch) return // avisos tardíos de un canal que ya se reemplazó
+      if (status === 'SUBSCRIBED') {
+        syncState.realtime = 'on'
+        // Lo que pasó mientras no estábamos conectadas no llega por Realtime: se baja.
+        if (needsPull) syncSoon(0)
+      } else {
+        syncState.realtime = 'error'
+        needsPull = true
+      }
+    })
+  } catch {
+    // Sin señal o con la credencial vencida: se reintenta después de la próxima bajada que ande.
+    syncState.realtime = 'error'
+    needsPull = true
+  } finally {
+    connecting = false
+  }
 }
 
 export function startSync(tripId: string) {
@@ -133,16 +175,25 @@ export function startSync(tripId: string) {
   void navigator.storage?.persist?.()
 
   needsPull = true
-  subscribeRealtime(tripId)
+  void subscribeRealtime(tripId)
   void syncNow()
 }
 
 export function stopSync() {
-  channel?.unsubscribe()
+  const old = channel
   channel = null
+  if (old) void sb().removeChannel(old)
+  syncState.realtime = 'off'
   if (timer) clearInterval(timer)
   syncState.started = false
   tripIdActive = ''
+}
+
+/** Trae solo algunas tablas, sin esperar la vuelta completa: para lo que se juega en vivo. */
+export async function refreshTables(tables: SyncTable[]) {
+  if (!tripIdActive || !navigator.onLine) return
+  const remote = supabaseRemote(sb())
+  await Promise.all(tables.map(t => pullTable(remote, tripIdActive, t)))
 }
 
 export function useSync() {

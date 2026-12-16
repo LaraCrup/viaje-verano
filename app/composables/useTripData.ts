@@ -4,8 +4,8 @@
  */
 import { liveQuery, type Subscription } from 'dexie'
 import type {
-  Attachment, Chapter, ChecklistItem, CountryInfo, Day, Expense, JournalEntry, Member, Video, Place, Plan, Poll, PollOption, PollVote,
-  Settlement, Stay, Transport, Trip,
+  Attachment, CameraShot, Chapter, ChecklistItem, CountryInfo, Day, Envelope, Expense, Food, GameResult, Member, MemeEntry, MemeGame, MemeVote,
+  Place, Plan, Poll, PollOption, PollVote, RouletteSpin, Settlement, Stay, Transport, Trip, Video, WishlistItem,
 } from '#shared/types/domain'
 import { uuid } from '~/lib/supabase'
 import { getDb, type SyncTable } from '~/sync/db'
@@ -29,8 +29,16 @@ export const tripData = reactive({
   poll_votes: [] as PollVote[],
   checklist_items: [] as ChecklistItem[],
   country_info: [] as CountryInfo[],
-  journal_entries: [] as JournalEntry[],
   videos: [] as Video[],
+  camera_shots: [] as CameraShot[],
+  envelopes: [] as Envelope[],
+  roulette_spins: [] as RouletteSpin[],
+  game_results: [] as GameResult[],
+  meme_games: [] as MemeGame[],
+  meme_entries: [] as MemeEntry[],
+  meme_votes: [] as MemeVote[],
+  foods: [] as Food[],
+  wishlist_items: [] as WishlistItem[],
 })
 
 type ListKey = Exclude<keyof typeof tripData, 'loaded' | 'trip'>
@@ -48,8 +56,17 @@ const SORTS: Partial<Record<ListKey, (a: any, b: any) => number>> = {
   poll_options: (a, b) => a.sort - b.sort,
   checklist_items: (a, b) => a.sort - b.sort || ((a.created_at ?? '') < (b.created_at ?? '') ? -1 : 1),
   country_info: (a, b) => a.sort - b.sort,
-  journal_entries: (a, b) => (a.date < b.date ? 1 : -1),
   videos: (a, b) => ((a.created_at ?? a.client_updated_at ?? '') < (b.created_at ?? b.client_updated_at ?? '') ? 1 : -1),
+  // Cronológico: es el orden en que se abren en la ceremonia del final.
+  camera_shots: (a, b) => (a.shot_at < b.shot_at ? -1 : a.shot_at > b.shot_at ? 1 : a.id < b.id ? -1 : 1),
+  envelopes: (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.card_id - b.card_id),
+  roulette_spins: (a, b) => (a.reveal_at < b.reveal_at ? 1 : -1),
+  game_results: (a, b) => ((a.created_at ?? a.client_updated_at ?? '') < (b.created_at ?? b.client_updated_at ?? '') ? 1 : -1),
+  meme_games: (a, b) => ((a.created_at ?? a.client_updated_at ?? '') < (b.created_at ?? b.client_updated_at ?? '') ? 1 : -1),
+  // Siempre el mismo orden en los seis celulares
+  meme_entries: (a, b) => a.round - b.round || (a.id < b.id ? -1 : 1),
+  foods: (a, b) => a.sort - b.sort || a.name.localeCompare(b.name),
+  wishlist_items: (a, b) => ((a.created_at ?? a.client_updated_at ?? '') < (b.created_at ?? b.client_updated_at ?? '') ? 1 : -1),
 }
 
 let subs: Subscription[] = []
@@ -60,10 +77,13 @@ export function loadTripData(tripId: string) {
   subs.forEach(s => s.unsubscribe())
   subs = []
   current = tripId
+  // Lo de una fecha simulada no puede quedar mezclado con lo real (un sobre "ya contestado").
+  if (!useNow().simulated.value) void clearTestRows()
   const db = getDb()
   const lists: ListKey[] = [
     'members', 'places', 'chapters', 'days', 'expenses', 'settlements', 'transports', 'stays', 'plans', 'attachments',
-    'polls', 'poll_options', 'poll_votes', 'checklist_items', 'country_info', 'journal_entries', 'videos',
+    'polls', 'poll_options', 'poll_votes', 'checklist_items', 'country_info', 'videos', 'camera_shots',
+    'envelopes', 'roulette_spins', 'game_results', 'meme_games', 'meme_entries', 'meme_votes', 'foods', 'wishlist_items',
   ]
   let pending = lists.length + 1
   const done = () => {
@@ -97,12 +117,32 @@ export async function saveRow<T extends Record<string, any>>(table: SyncTable, r
   return saved
 }
 
+/**
+ * Igual que saveRow, pero si se está simulando una fecha (/?fecha=) la fila queda solo en
+ * este celular: probar la última noche no le puede mandar nada a las demás.
+ */
+export async function saveTripRow<T extends Record<string, any>>(table: SyncTable, row: T & { id?: string }) {
+  const { simulated } = useNow()
+  if (!simulated.value && !isTestRow(row)) return saveRow(table, row)
+  const { tripId } = useSession()
+  return saveTestRow(table, { ...row, id: row.id || uuid(), trip_id: tripId.value })
+}
+
 export async function deleteRow(table: SyncTable, row: { id: string; trip_id: string }) {
+  // Las de prueba no existen en el servidor: se borran solo acá.
+  if (isTestRow(row)) {
+    await getDb().table_(table).delete(row.id)
+    return
+  }
   await softDelete(table, row)
   syncSoon()
 }
 
 export async function restoreRow(table: SyncTable, row: { id: string; trip_id: string }) {
+  if (isTestRow(row)) {
+    await saveTestRow(table, row)
+    return
+  }
   await restore(table, row)
   syncSoon()
 }

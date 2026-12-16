@@ -171,4 +171,67 @@ describe.skipIf(!run)('seguridad y reglas de la base', () => {
     const fuera = await lara.storage.from('trip-files').upload(`otra-cosa/${randomUUID()}.pdf`, file)
     expect(fuera.error).not.toBeNull()
   })
+
+  describe('lo secreto y lo privado', () => {
+    let ivi: SupabaseClient
+    beforeAll(async () => {
+      ivi = await anonClient()
+      const { error } = await ivi.rpc('join_with_pin', { p_slug: SLUG, p_member_id: IVI, p_pin: PIN })
+      expect(error).toBeNull()
+    })
+    const envelope = (member: string) => ({
+      id: randomUUID(), trip_id: TRIP, member_id: member, date: '2026-12-25', card_id: 41, kind: 'grupo', prompt: 'El premio de hoy',
+      answer: 'secretísimo', answered_at: new Date().toISOString(), client_updated_at: new Date().toISOString(),
+    })
+
+    it('los sobres de las demás no se pueden leer hasta la última noche, ni por el historial', async () => {
+      const row = envelope(LARA)
+      const { data: trip } = await lara.from('trips').select('end_date').single()
+      try {
+        // El upsert es lo que manda la app (cola de cambios)
+        expect((await lara.from('envelopes').upsert(row).select().maybeSingle()).error).toBeNull()
+        expect((await lara.from('envelopes').select('id').eq('id', row.id)).data).toHaveLength(1)
+        expect((await ivi.from('envelopes').select('id').eq('id', row.id)).data).toEqual([])
+        expect((await ivi.from('activity_log').select('id').eq('entity_id', row.id)).data).toEqual([])
+        // Llega el último día: se destraban para el viaje, y solo para el viaje.
+        await lara.from('trips').update({ end_date: new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10), start_date: '2026-01-01' }).eq('id', TRIP)
+        expect((await ivi.from('envelopes').select('answer').eq('id', row.id)).data).toEqual([{ answer: 'secretísimo' }])
+        expect((await stranger.from('envelopes').select('id')).data).toEqual([])
+        // Leerlos no es poder cambiarlos.
+        await ivi.from('envelopes').update({ answer: 'otra cosa' }).eq('id', row.id)
+        expect((await lara.from('envelopes').select('answer').eq('id', row.id).single()).data!.answer).toBe('secretísimo')
+      } finally {
+        await lara.from('trips').update({ end_date: trip!.end_date, start_date: '2026-12-21' }).eq('id', TRIP)
+        await lara.from('envelopes').update({ deleted_at: new Date().toISOString(), date: '2020-01-01', card_id: Math.floor(Math.random() * 1e9) }).eq('id', row.id)
+      }
+    })
+
+    it('la wishlist no la ve nadie más, nunca', async () => {
+      const id = randomUUID()
+      expect((await lara.from('wishlist_items').upsert({ id, trip_id: TRIP, member_id: LARA, text: 'Regalo para Ivi' }).select().maybeSingle()).error).toBeNull()
+      expect((await lara.from('wishlist_items').select('id').eq('id', id)).data).toHaveLength(1)
+      expect((await ivi.from('wishlist_items').select('id')).data!.some(w => w.id === id)).toBe(false)
+      expect((await ivi.from('activity_log').select('id').eq('entity_id', id)).data).toEqual([])
+    })
+
+    it('nadie escribe a nombre de otra', async () => {
+      expect((await ivi.from('envelopes').insert(envelope(LARA))).error).not.toBeNull()
+      expect((await ivi.from('wishlist_items').insert({ id: randomUUID(), trip_id: TRIP, member_id: LARA, text: 'x' })).error).not.toBeNull()
+      const game = randomUUID()
+      const g = await lara.from('meme_games').insert({ id: game, trip_id: TRIP, host_id: LARA, players: [LARA, IVI], templates: [], status: 'cancelled' })
+      expect(g.error).toBeNull()
+      expect((await ivi.from('meme_votes').insert({ id: randomUUID(), trip_id: TRIP, game_id: game, round: 1, member_id: LARA, votes: {} })).error).not.toBeNull()
+      expect((await ivi.from('meme_votes').insert({ id: randomUUID(), trip_id: TRIP, game_id: game, round: 1, member_id: IVI, votes: {} })).error).toBeNull()
+    })
+
+    it('los avisos: cada una se anota, pero nadie puede pedir la lista', async () => {
+      const endpoint = `https://push.example.com/${randomUUID()}`
+      const args = { p_trip_id: TRIP, p_endpoint: endpoint, p_p256dh: 'k', p_auth: 'a' }
+      expect((await stranger.rpc('save_push_subscription', args)).error).not.toBeNull()
+      expect((await lara.rpc('save_push_subscription', args)).error).toBeNull()
+      expect((await lara.rpc('save_push_subscription', { ...args, p_endpoint: 'http://inseguro.com' })).error).not.toBeNull()
+      expect((await lara.rpc('claim_push_reminders')).error).not.toBeNull()
+      expect((await lara.rpc('delete_push_subscription', { p_endpoint: endpoint })).error).toBeNull()
+    })
+  })
 })

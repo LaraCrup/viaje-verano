@@ -57,6 +57,16 @@ async function remove(i: ChecklistItem) {
   await deleteRow('checklist_items', i)
   show('Ítem borrado', 'info', { label: 'Deshacer', run: () => void restoreRow('checklist_items', i) })
 }
+/** Quién trae qué, de un vistazo: una fila por persona y, primero, lo que no tiene dueña. */
+const orphans = computed(() => (tab.value === 'grupo' ? items.value.filter(i => !i.owner_member_id) : []))
+const byPerson = computed(() =>
+  tab.value !== 'grupo'
+    ? []
+    : data.members
+        .map(m => ({ m, items: items.value.filter(i => i.owner_member_id === m.id) }))
+        .filter(x => x.items.length),
+)
+
 async function assign(i: ChecklistItem, memberId: string) {
   await saveRow('checklist_items', { ...i, owner_member_id: memberId || null })
 }
@@ -78,6 +88,28 @@ async function assign(i: ChecklistItem, memberId: string) {
     <div v-if="items.length" class="mb-3 h-1.5 rounded-full bg-paper-2" aria-hidden="true">
       <div class="h-1.5 rounded-full bg-primary transition-all" :style="{ width: `${Math.round((done / items.length) * 100)}%` }" />
     </div>
+
+    <template v-if="tab === 'grupo' && items.length">
+      <section v-if="orphans.length" class="mb-3 rounded-[var(--radius-card)] bg-warn-soft p-4">
+        <h2 class="text-[16px] text-warn">{{ orphans.length === 1 ? 'Hay una cosa que no lleva nadie' : `Hay ${orphans.length} cosas que no lleva nadie` }}</h2>
+        <ul class="mt-2 space-y-2">
+          <li v-for="i in orphans" :key="i.id" class="flex items-center gap-2">
+            <span class="min-w-0 flex-1 text-[15px] font-semibold">{{ i.text }}</span>
+            <button v-if="me" type="button" class="chip shrink-0" :aria-label="`Yo llevo ${i.text}`" @click="assign(i, me.id)">La llevo yo</button>
+          </li>
+        </ul>
+      </section>
+      <section v-if="byPerson.length" class="card mb-4 space-y-3">
+        <h2 class="text-[16px]">Quién trae qué</h2>
+        <div v-for="x in byPerson" :key="x.m.id" class="flex items-start gap-2.5">
+          <MemberAvatar :member="x.m" :size="30" />
+          <p class="min-w-0 flex-1 pt-1 text-[14px]">
+            <span class="font-bold">{{ x.m.name }}:</span>
+            <template v-for="(i, k) in x.items" :key="i.id">{{ k ? ', ' : ' ' }}<span :class="i.done ? 'text-ink-soft line-through' : ''">{{ i.text }}</span></template>
+          </p>
+        </div>
+      </section>
+    </template>
 
     <ul class="card mb-4 divide-y divide-dashed divide-line p-0">
       <li v-for="i in items" :key="i.id" class="flex items-center gap-1 py-0.5 pl-1 pr-2">

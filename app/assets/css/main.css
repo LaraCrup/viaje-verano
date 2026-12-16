@@ -291,6 +291,84 @@ a.card:active, button.card:active, details > summary:active { transform: scale(0
 @keyframes rise { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
 .rise { animation: rise 220ms ease-out both; }
 
+/* ---------- Cámara descartable ---------- */
+/*
+ * Look de rollo vencido: negros levantados (nada es negro del todo), virado al
+ * ámbar, saturación alta y contraste bajo. Encima van tres capas: grano,
+ * viñeta y una entrada de luz en la esquina, como una descartable de verdad.
+ */
+.analog {
+  filter: sepia(0.5) saturate(1.5) contrast(0.78) brightness(1.12) hue-rotate(-14deg);
+}
+
+/* Grano de película: ruido real, no un patrón que se repite y se nota */
+.grain {
+  opacity: 0.55;
+  mix-blend-mode: overlay;
+  background-size: 150px 150px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='150'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='150' height='150' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Viñeta: las esquinas de una lente barata se apagan */
+.vignette {
+  mix-blend-mode: multiply;
+  background: radial-gradient(ellipse at 50% 46%, transparent 38%, rgb(86 42 22 / 0.62) 100%);
+}
+
+/*
+ * Los negros no cierran nunca —se quedan en un gris marrón— y entra luz por
+ * una esquina, como cuando se vela el rollo.
+ */
+.leak {
+  mix-blend-mode: screen;
+  background:
+    radial-gradient(ellipse at 97% 3%, rgb(255 126 36 / 0.42), transparent 40%),
+    linear-gradient(to top, rgb(255 198 138 / 0.16), transparent 60%),
+    linear-gradient(rgb(118 78 44 / 0.17), rgb(118 78 44 / 0.17));
+}
+
+/* Fechador naranja abajo a la derecha, como las point-and-shoot de los 90 */
+.datestamp {
+  font-family: "DS-Digital", "Courier New", monospace;
+  letter-spacing: 0.12em;
+  color: #ff8a1f;
+  text-shadow: 0 0 5px rgb(255 108 0 / 0.95), 0 0 12px rgb(255 72 0 / 0.55);
+  mix-blend-mode: screen;
+}
+
+/*
+ * El revelado: no arranca negra, arranca lavada. Es el papel saliendo de la
+ * química — un fantasma ámbar sin contraste que va agarrando color.
+ */
+@keyframes revelar {
+  0% {
+    filter: sepia(1) saturate(0.1) contrast(0.22) brightness(1.75) hue-rotate(-14deg);
+    opacity: 0.45;
+    transform: scale(1.025);
+  }
+  30% {
+    filter: sepia(0.95) saturate(0.5) contrast(0.45) brightness(1.4) hue-rotate(-14deg);
+    opacity: 0.88;
+  }
+  70% {
+    filter: sepia(0.68) saturate(1.2) contrast(0.68) brightness(1.2) hue-rotate(-14deg);
+    opacity: 1;
+  }
+  100% {
+    filter: sepia(0.5) saturate(1.5) contrast(0.78) brightness(1.12) hue-rotate(-14deg);
+    opacity: 1;
+    transform: none;
+  }
+}
+.analog.revelando { animation: revelar 3400ms cubic-bezier(0.25, 0.6, 0.2, 1) both; }
+
+/* La luz de la esquina pulsa una vez justo cuando aparece la imagen */
+@keyframes destello {
+  0%, 100% { opacity: 1; }
+  12% { opacity: 2.6; }
+}
+.leak.revelando { animation: destello 3400ms ease-out both; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 1ms !important;
