@@ -108,7 +108,7 @@ Cada 10 minutos la base (`pg_cron`) llama a la función `avisos`, que le manda u
 - El último día se abren todos juntos en `/sobres/final`, día por día.
 
 ### Ruleta y juegos (`/ruleta`, `/juegos`)
-- En la ruleta se elige entre quiénes y sale una. Recuerda lo que ya salió: no le vuelve a tocar a una hasta que les toque a todas. El resultado les aparece a todas a la vez.
+- En la ruleta se elige entre quiénes y si sale una o las divide en parejas o en tríos. Siempre es al azar: lo que salió antes no cuenta. El resultado les aparece a todas a la vez.
 - **Impostor**, **Heads Up** y **Mímica** se juegan en un solo celular y sin señal. Las palabras están en `shared/games/words.ts`. En Heads Up, si el celular no detecta la inclinación, otra toca la pantalla.
 - **Make it Meme** necesita señal: las plantillas vienen de `api.imgflip.com`. Mientras hay partida se consulta cada 4 segundos por si falla el tiempo real.
 - La tabla general y los mejores memes aparecen la última noche.

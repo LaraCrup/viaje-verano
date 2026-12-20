@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Ruleta: se elige entre quiénes y sale una. Tiene memoria para no repetir.
-import { SPIN_PURPOSE, timesPicked } from '#shared/roulette/spin'
+// Ruleta: se elige entre quiénes y si sale una o las divide en parejas o tríos. Siempre al azar.
+import type { SpinMode } from '#shared/roulette/spin'
 
 const { data, me, memberById } = useTripData()
 const scope = useScope()
@@ -15,7 +15,14 @@ const here = computed(() => {
 const pool = ref<string[]>([])
 watch(here, list => (pool.value = list.map(m => m.id)), { immediate: true })
 
-const ready = computed(() => pool.value.length >= 2)
+const MODES: { value: SpinMode; label: string; min: number }[] = [
+  { value: 'una', label: 'Que salga una', min: 2 },
+  { value: 'grupos2', label: 'En parejas', min: 4 },
+  { value: 'grupos3', label: 'En tríos', min: 4 },
+]
+const mode = ref<SpinMode>('una')
+const min = computed(() => MODES.find(m => m.value === mode.value)!.min)
+const ready = computed(() => pool.value.length >= min.value)
 
 const spinning = ref(false)
 async function spinIt() {
@@ -23,25 +30,20 @@ async function spinIt() {
   spinning.value = true
   haptic('success')
   try {
-    await go('una', pool.value, SPIN_PURPOSE)
+    await go(mode.value, pool.value)
     if (!navigator.onLine) show('Sin señal: a las demás les llega cuando vuelva.', 'info')
   } finally {
     setTimeout(() => (spinning.value = false), 1500)
   }
 }
 
-/** A quién le tocó cuántas veces. */
-const counts = computed(() => {
-  const t = timesPicked(history.value, SPIN_PURPOSE)
-  return pool.value.map(id => ({ m: memberById.value.get(id), n: t[id] ?? 0 })).sort((a, b) => b.n - a.n)
-})
 // El que está girando no se muestra en el historial hasta que frena.
 const past = computed(() => history.value.filter(s => s.id !== live(Date.now())?.id).slice(0, 12))
-const names = (ids: string[]) => ids.map(id => memberById.value.get(id)?.name ?? '¿?').join(' y ')
+const names = (ids: string[]) => ids.map(id => memberById.value.get(id)?.name ?? '¿?').join(ids.length > 2 ? ', ' : ' y ')
 const when = (iso: string) => new Date(iso).toLocaleString('es-AR', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })
 async function remove(s: (typeof data.roulette_spins)[number]) {
   await deleteRow('roulette_spins', s)
-  show('Sorteo borrado: no cuenta para los próximos', 'info', { label: 'Deshacer', run: () => void restoreRow('roulette_spins', s) })
+  show('Sorteo borrado', 'info', { label: 'Deshacer', run: () => void restoreRow('roulette_spins', s) })
 }
 </script>
 
@@ -51,20 +53,17 @@ async function remove(s: (typeof data.roulette_spins)[number]) {
 
     <section class="card">
       <MemberPicker v-model="pool" :members="here" multiple label="¿Entre quiénes?" :me-first="me?.id" />
-      <p v-if="!ready" class="mt-2 text-[13px] font-semibold text-warn">Hacen falta al menos 2.</p>
+
+      <fieldset class="mt-4">
+        <legend class="field-label">¿Cómo?</legend>
+        <div class="flex flex-wrap gap-2">
+          <button v-for="m in MODES" :key="m.value" type="button" class="chip" :aria-pressed="mode === m.value" @click="mode = m.value">{{ m.label }}</button>
+        </div>
+      </fieldset>
+      <p v-if="!ready" class="mt-2 text-[13px] font-semibold text-warn">Hacen falta al menos {{ min }}.</p>
 
       <button type="button" class="btn btn-primary btn-block btn-big mt-5" :disabled="!ready || spinning" @click="spinIt">Girar</button>
       <p class="mt-3 text-center text-[13px] text-ink-soft">El resultado les aparece a todas al mismo tiempo.</p>
-    </section>
-
-    <section v-if="counts.some(c => c.n)">
-      <h2 class="section-title">Cuántas veces le tocó a cada una</h2>
-      <ul class="card flex flex-wrap gap-3">
-        <li v-for="c in counts" :key="c.m?.id" class="flex items-center gap-1.5 text-[14px] font-bold">
-          <MemberAvatar :member="c.m" :size="28" /> {{ c.n }}
-        </li>
-      </ul>
-      <p class="mt-2 px-1 text-[13px] text-ink-soft">No vuelve a tocarle a una hasta que les toque a todas.</p>
     </section>
 
     <section v-if="past.length">

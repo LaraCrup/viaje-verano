@@ -5,7 +5,7 @@ import { formatMoney } from '#shared/money/currency'
 import { closestPoll, tally } from '#shared/plans/polls'
 import { ranked } from '#shared/money/stats'
 import { standings } from '#shared/games/scores'
-import { SPIN_PURPOSE, timesPicked } from '#shared/roulette/spin'
+import { timesPicked } from '#shared/roulette/spin'
 import { formatDayLong } from '#shared/time/tz'
 import { COUNTRY_FLAGS, COUNTRY_NAMES, topEntry, totalKm, visited } from '#shared/wrapped'
 
@@ -75,7 +75,7 @@ const bestDay = computed(() => {
 // Se abre el último día del viaje del grupo, junto con los sobres y las fotos.
 const { results: gameResults, revealOpen: isOpen } = useGames()
 const gameTable = computed(() => (standings(gameResults.value)))
-const wheelTop = computed(() => topEntry(timesPicked(data.roulette_spins, SPIN_PURPOSE), memberIds.value))
+const wheelTop = computed(() => topEntry(timesPicked(data.roulette_spins), memberIds.value))
 const foodsTried = computed(() => scope.foods.value.filter(f => f.tried))
 
 type Slide = { id: string; bg: string; fg?: string }

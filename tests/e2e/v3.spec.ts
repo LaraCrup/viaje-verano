@@ -118,8 +118,17 @@ test('ruleta: el resultado les aparece a las dos', async ({ page, browser }, inf
   await shot(page, '32-ruleta-resultado', info.project.name)
   await page.getByRole('button', { name: 'Listo' }).click()
   await expect(page.getByText('Lo que ya salió')).toBeVisible()
-  await expect(page.getByText('Cuántas veces le tocó a cada una')).toBeVisible()
   await shot(page, '33-ruleta-historial', info.project.name)
+
+  // En parejas: les llega a las dos y están las seis, de a dos
+  await page.getByRole('button', { name: 'En parejas' }).click()
+  await page.getByRole('button', { name: 'Girar' }).click()
+  for (const p of [page, otra]) await expect(p.getByRole('dialog').getByText('Pareja 3')).toBeVisible({ timeout: 6000 })
+  await expect(page.getByRole('button', { name: 'Listo' })).toBeVisible({ timeout: 10_000 })
+  await shot(page, '34-ruleta-parejas', info.project.name)
+  const parejas = (p: Page) => p.getByRole('dialog').locator('li').allInnerTexts()
+  await expect.poll(() => parejas(otra)).toEqual(await parejas(page))
+  await page.getByRole('button', { name: 'Listo' }).click()
   await otra.context().close()
 })
 

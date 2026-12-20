@@ -3,7 +3,7 @@
  * que se tiene que mostrar, así a las seis les aparece el resultado a la vez.
  */
 import type { RouletteSpin } from '#shared/types/domain'
-import { spin, type SpinMode } from '#shared/roulette/spin'
+import { SPIN_PURPOSE, spin, type SpinMode } from '#shared/roulette/spin'
 
 /** Lo que gira antes de frenar: alcanza para que el sorteo les llegue a todas. */
 const SPIN_MS = 5000
@@ -19,12 +19,12 @@ export function useRoulette() {
 
   const history = computed(() => data.roulette_spins)
 
-  async function go(mode: SpinMode, pool: string[], purpose: string) {
+  async function go(mode: SpinMode, pool: string[]) {
     await saveTripRow('roulette_spins', {
       mode,
-      purpose,
+      purpose: SPIN_PURPOSE,
       pool,
-      result: spin(mode, pool, purpose, history.value),
+      result: spin(mode, pool),
       spun_by: me.value?.id ?? null,
       reveal_at: new Date(Date.now() + SPIN_MS).toISOString(),
     })

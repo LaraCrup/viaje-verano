@@ -69,7 +69,7 @@ const invite = computed(() => {
 
       <ul v-else class="w-full max-w-[340px] space-y-3">
         <li v-for="(g, k) in groups" :key="k" class="rounded-[var(--radius-card)] bg-white/12 p-4">
-          <p v-if="isGroups(spin.mode)" class="mb-2 text-[12px] font-bold uppercase tracking-wide text-blush">Grupo {{ k + 1 }}</p>
+          <p v-if="isGroups(spin.mode)" class="mb-2 text-[12px] font-bold uppercase tracking-wide text-blush">{{ spin.mode === 'grupos2' ? 'Pareja' : 'Trío' }} {{ k + 1 }}</p>
           <div class="flex flex-wrap justify-center gap-4">
             <div v-for="(m, i) in g" :key="m.id" class="w-18">
               <MemberAvatar class="mx-auto" :class="done ? 'tab-pop' : ''" :member="done ? m : rolling(k, i)" :size="52" />
