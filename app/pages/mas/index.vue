@@ -8,6 +8,7 @@ const { state, syncNow } = useSync()
 const { sessions, canSignOut, signOut } = useSession()
 const { show } = useToast()
 const nuxtApp = useNuxtApp()
+const { share: shareTrip } = useTripSummary()
 
 const SECTIONS = [
   {
@@ -115,6 +116,13 @@ function install() {
         <TripSwitcher />
       </section>
     </template>
+
+    <!-- Para la familia -->
+    <h2 class="section-title">Para la familia</h2>
+    <section class="card">
+      <p class="text-[14px] text-ink-soft">Vuelos, alojamientos y en qué ciudad estás cada día, listo para mandar por WhatsApp.</p>
+      <button type="button" class="btn btn-primary btn-block mt-3" @click="shareTrip">Compartir el viaje</button>
+    </section>
 
     <!-- Secciones -->
     <nav v-for="g in SECTIONS" :key="g.title" :aria-label="g.title">
