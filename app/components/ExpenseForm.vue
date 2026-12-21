@@ -6,7 +6,7 @@
  */
 import { CATEGORIES } from '#shared/money/categories'
 import { DEFAULT_CURRENCIES, formatMoney, formatPlain, isValidCurrency, parseAmount } from '#shared/money/currency'
-import { computeExpense, formatPercent, parsePercent, parseShares, SPLIT_LABELS, type SplitEntry, type SplitMode } from '#shared/money/split'
+import { computeExpense, computeSplit, formatPercent, parsePercent, parseShares, SPLIT_LABELS, type SplitEntry, type SplitMode } from '#shared/money/split'
 import type { Expense } from '#shared/types/domain'
 import { uuid } from '~/lib/supabase'
 import { storeFile } from '~/sync/files'
@@ -109,6 +109,31 @@ function pickOther() {
 
 // ---- Cálculo ----
 const amount = computed(() => parseAmount(amountText.value, currency.value || 'USD'))
+
+// Pagaron varias: las que se marcan se reparten el total en partes iguales, hasta que se edite un monto a mano.
+const paySel = ref<string[]>(payerIds.length > 1 ? payerIds : [])
+const payManual = ref(payerIds.length > 1)
+
+function fillEvenPay() {
+  if (payManual.value || !amount.value || !paySel.value.length) return
+  const r = computeSplit({ mode: 'equal', total: amount.value, currency: currency.value, entries: paySel.value.map(memberId => ({ memberId })), seed: id })
+  if (r.ok) multiPayText.value = Object.fromEntries(Object.entries(r.value).map(([k, v]) => [k, formatPlain(v, currency.value)]))
+}
+
+function startMultiPay() {
+  multiPay.value = !multiPay.value
+  if (!multiPay.value || paySel.value.length) return
+  paySel.value = singlePayer.value ? [singlePayer.value] : []
+  fillEvenPay()
+}
+
+function togglePayer(memberId: string) {
+  paySel.value = paySel.value.includes(memberId) ? paySel.value.filter(x => x !== memberId) : [...paySel.value, memberId]
+  payManual.value = false
+  fillEvenPay()
+}
+
+watch([amount, currency], fillEvenPay)
 
 const payers = computed<Record<string, number>>(() => {
   if (!amount.value) return {}
@@ -295,7 +320,7 @@ const payerOptions = computed(() => members.value.map(m => ({ id: m.id, name: m.
     <section>
       <div class="mb-1 flex items-center justify-between">
         <span class="field-label mb-0">¿Quién pagó?</span>
-        <button type="button" class="btn btn-ghost min-h-10 px-1 text-[14px]" @click="multiPay = !multiPay">
+        <button type="button" class="btn btn-ghost min-h-10 px-1 text-[14px]" @click="startMultiPay">
           {{ multiPay ? 'Pagó una sola' : 'Pagaron varias' }}
         </button>
       </div>
@@ -314,10 +339,18 @@ const payerOptions = computed(() => members.value.map(m => ({ id: m.id, name: m.
       </div>
       <div v-else class="card space-y-2 p-3">
         <div v-for="o in payerOptions" :key="o.id" class="flex items-center gap-2">
-          <MemberAvatar :member="o.member" :size="32" />
-          <label :for="`pay-${o.id}`" class="flex-1 font-semibold">{{ o.name }}</label>
-          <input :id="`pay-${o.id}`" v-model="multiPayText[o.id]" class="input w-32 text-right tabular" inputmode="decimal" placeholder="0">
+          <button
+            type="button"
+            class="pick mr-auto"
+            :aria-pressed="paySel.includes(o.id)"
+            :aria-label="`Pagó ${o.name}`"
+            @click="togglePayer(o.id)"
+          >
+            <MemberAvatar :member="o.member" :size="38" />{{ o.name }}
+          </button>
+          <input :id="`pay-${o.id}`" v-model="multiPayText[o.id]" class="input w-32 text-right tabular" inputmode="decimal" placeholder="0" :aria-label="`Cuánto pagó ${o.name}`" @input="payManual = true">
         </div>
+        <p class="text-[14px]">Tocá a quiénes pagaron y se reparte en partes iguales.</p>
       </div>
     </section>
 

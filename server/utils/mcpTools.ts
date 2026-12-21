@@ -10,7 +10,7 @@ import { simplifyByCurrency } from '#shared/money/simplify'
 import { balancesByCurrency } from '#shared/money/balances'
 import { CATEGORIES } from '#shared/money/categories'
 import { formatMoney, minorDigits } from '#shared/money/currency'
-import { computeExpense } from '#shared/money/split'
+import { computeExpense, computeSplit } from '#shared/money/split'
 import { dateRange } from '#shared/time/trip'
 import { localParts, zonedToUtc } from '#shared/time/tz'
 import { chapterMembers } from '#shared/trip/scope'
@@ -688,9 +688,17 @@ function paymentFields(a: Row): Row {
   }
 }
 
-function splitExpense(id: string, total: number, currency: string, payer: string, among: string[]) {
+function payerIds(b: Base, paidBy: unknown): string[] | undefined {
+  if (paidBy === undefined || paidBy === null || paidBy === '') return undefined
+  const names = Array.isArray(paidBy) ? paidBy : [paidBy]
+  return [...new Set(names.map(n => findByName(b.members, String(n), 'a quien pagó').id))]
+}
+
+function splitExpense(id: string, total: number, currency: string, payers: string[], among: string[]) {
   const mode = among.length === 1 ? 'personal' : 'equal'
-  const split = computeExpense({ id, amount: total, currency, payers: { [payer]: total }, split: { mode, entries: among.map(memberId => ({ memberId })) } })
+  const paid = computeSplit({ mode: 'equal', total, currency, entries: payers.map(memberId => ({ memberId })), seed: id })
+  if (!paid.ok) throw new Error(paid.error)
+  const split = computeExpense({ id, amount: total, currency, payers: paid.value, split: { mode, entries: among.map(memberId => ({ memberId })) } })
   if (!split.ok) throw new Error(split.error)
   return {
     split_mode: mode, payers: split.value.payers, shares: split.value.shares,
@@ -707,7 +715,7 @@ tool('add_expense', {
     currency: { type: 'string', description: 'EUR, USD… Sin valor: la de la etapa o la del viaje.' },
     date: { ...S.date, description: 'YYYY-MM-DD. Sin valor: hoy.' },
     category: { type: 'string', enum: CATEGORIES.map(c => c.id) },
-    paid_by: { type: 'string', description: 'Quién pagó. Sin valor: la cuenta logueada.' },
+    paid_by: { type: 'array', items: { type: 'string' }, description: 'Quién pagó. Varias = pagaron a medias (partes iguales). Sin valor: la cuenta logueada.' },
     split_among: { ...S.names, description: 'Entre quiénes se divide. Sin valor: quienes van a esa etapa. Una sola persona = gasto personal.' },
     note: S.text,
     ...PAYMENT_PROPS,
@@ -718,8 +726,8 @@ tool('add_expense', {
     const t = await resolveTrip(ctx, a.trip)
     const b = await base(ctx, t.id)
     const date = a.date ?? todayFor(b)
-    const payer = a.paid_by ? findByName(b.members, a.paid_by, 'a quien pagó').id : t.member_id
-    const chapter = chapterForDate(b, date, payer)
+    const payers = payerIds(b, a.paid_by) ?? [t.member_id]
+    const chapter = chapterForDate(b, date, payers[0])
     const currency = String(a.currency ?? chapter?.currency ?? t.base_currency).toUpperCase()
     const total = toMinor(a.amount, currency)
     const among = memberIds(b, a.split_among) ?? chapterMembers(chapter as { member_ids: string[] | null } | null, b.members.map(m => m.id))
@@ -729,7 +737,7 @@ tool('add_expense', {
       id, description: a.description, category: a.category ?? 'otros', currency, amount_minor: total,
       fx_rate: '1', fx_source: 'same', base_amount_minor: total, date,
       chapter_id: chapter?.id ?? null, place_id: chapter?.place_id ?? null,
-      ...splitExpense(id, total, currency, payer, among),
+      ...splitExpense(id, total, currency, payers, among),
       note: a.note ?? null,
       payment_method: pay.payment_method ?? null, charged_amount_minor: pay.charged_amount_minor ?? null, charged_currency: pay.charged_currency ?? null,
     })
@@ -738,14 +746,14 @@ tool('add_expense', {
 })
 
 tool('update_expense', {
-  description: 'Edita un gasto (id de list_expenses). Solo cambia lo que se pasa. Si cambian el monto, quién pagó o entre quiénes, se vuelve a dividir en partes iguales (los gastos con división a mano se editan en la app).',
+  description: 'Edita un gasto (id de list_expenses). Solo cambia lo que se pasa. Si cambian el monto, quién pagó o entre quiénes, se vuelve a dividir en partes iguales (y si pagaron varias, el pago también) (los gastos con división a mano se editan en la app).',
   write: true,
   props: {
     trip: S.trip, id: S.id, description: S.text,
     amount: { type: 'number', description: 'Monto total, en la moneda en que se pagó.' },
     currency: S.text, date: S.date,
     category: { type: 'string', enum: CATEGORIES.map(c => c.id) },
-    paid_by: { type: 'string', description: 'Quién pagó.' },
+    paid_by: { type: 'array', items: { type: 'string' }, description: 'Quién pagó. Varias = a medias (partes iguales).' },
     split_among: S.names,
     note: S.text,
     ...PAYMENT_PROPS,
@@ -767,11 +775,9 @@ tool('update_expense', {
     if (a.amount !== undefined || a.currency || a.paid_by || a.split_among) {
       const plain = e.split_mode === 'equal' || e.split_mode === 'personal'
       if (!plain && !a.split_among) throw new Error('Este gasto tiene una división a mano: pasá split_among para dividirlo en partes iguales, o editalo en la app.')
-      if (!a.paid_by && payers.length !== 1) throw new Error('Este gasto lo pagaron varias personas: pasá paid_by o editalo en la app.')
       const total = a.amount !== undefined ? toMinor(a.amount, currency) : Number(e.amount_minor)
-      const payer = a.paid_by ? findByName(b.members, a.paid_by, 'a quien pagó').id : payers[0]!
       const among = memberIds(b, a.split_among) ?? Object.keys(e.shares ?? {})
-      Object.assign(fields, { amount_minor: total, base_amount_minor: total, ...splitExpense(e.id, total, currency, payer, among) })
+      Object.assign(fields, { amount_minor: total, base_amount_minor: total, ...splitExpense(e.id, total, currency, payerIds(b, a.paid_by) ?? payers, among) })
     }
     return expenseOut(b, await patch(ctx, 'expenses', t.id, e.id, fields))
   },
