@@ -22,8 +22,8 @@ interface Reminder {
 }
 
 function message(r: Reminder) {
-  if (r.missing_photo && r.missing_envelope) return { title: 'Te faltan la foto y el sobre de hoy', body: 'Tenés hasta la medianoche para el sobre. Después se pierde.', url: '/' }
-  if (r.missing_envelope) return { title: 'Te falta el sobre de hoy', body: 'A la medianoche se pierde.', url: '/sobres' }
+  if (r.missing_photo && r.missing_envelope) return { title: 'Te faltan la foto y el sobre de hoy', body: 'Tenés hasta las 12 de la noche para el sobre. Después se pierde.', url: '/' }
+  if (r.missing_envelope) return { title: 'Te falta el sobre de hoy', body: 'A las 12 de la noche se pierde.', url: '/sobres' }
   return { title: 'Te falta la foto de hoy', body: 'Un disparo a ciegas y listo.', url: '/camara' }
 }
 

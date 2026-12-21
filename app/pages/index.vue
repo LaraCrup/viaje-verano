@@ -178,7 +178,7 @@ const greeting = computed(() => {
       <span class="min-w-0 flex-1">
         <span class="block font-display font-extrabold">Te falta la foto de hoy</span>
         <span class="block text-[14px] text-blush">
-          {{ camRoll.left }} {{ camRoll.left === 1 ? 'foto' : 'fotos' }} en el rollo. A ciegas, se revela al final.
+          {{ camRoll.left }} {{ camRoll.left === 1 ? 'foto' : 'fotos' }} en el rollo.
         </span>
       </span>
       <NavIcon name="chevron" :size="18" class="shrink-0 text-blush" />
@@ -207,7 +207,7 @@ const greeting = computed(() => {
       <span class="text-[22px] leading-none" aria-hidden="true">💌</span>
       <span class="min-w-0 flex-1">
         <span class="block font-display font-extrabold text-primary-dark">{{ envelopesPending.length > 1 ? `Tenés ${envelopesPending.length} sobres` : 'Tenés un sobre' }}</span>
-        <span class="block text-[14px] text-ink-soft">A la medianoche se {{ envelopesPending.length > 1 ? 'pierden' : 'pierde' }}.</span>
+        <span class="block text-[14px] text-ink-soft">A las 12 se {{ envelopesPending.length > 1 ? 'pierden' : 'pierde' }}.</span>
       </span>
       <NavIcon name="chevron" :size="18" class="shrink-0 text-ink-soft" />
     </NuxtLink>

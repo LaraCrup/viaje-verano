@@ -80,7 +80,7 @@ async function onPhotos(ev: Event) {
     <p class="text-[30px]" aria-hidden="true">💌</p>
     <p class="mt-1 font-display text-[17px] font-extrabold">Listo, cerrado</p>
     <p class="mx-auto mt-1 max-w-[30ch] text-[14px] text-ink-soft">“{{ env.prompt }}”</p>
-    <button type="button" class="btn btn-ghost mt-1" @click="editing = true">Corregir (hasta la medianoche)</button>
+    <button type="button" class="btn btn-ghost mt-1" @click="editing = true">Corregir</button>
   </section>
 
   <!-- Abierto -->

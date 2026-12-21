@@ -311,7 +311,7 @@ async function exportImage() {
         <template v-else-if="current.id === 'sobres'">
           <p class="text-[64px]" aria-hidden="true">💌</p>
           <h1 class="text-[20px] text-white">{{ envelopeRows.length }} sobres contestados</h1>
-          <p class="text-[16px] opacity-95">y {{ envelopesLost }} perdidos a la medianoche.</p>
+          <p class="text-[16px] opacity-95">y {{ envelopesLost }} perdidos.</p>
           <p v-if="bestDay" class="rounded-lg bg-white/15 px-4 py-2 text-[15px]">El día mejor puntuado: {{ formatDayLong(bestDay.date) }}, con {{ bestDay.avg.toLocaleString('es-AR', { maximumFractionDigits: 1 }) }}</p>
         </template>
 
