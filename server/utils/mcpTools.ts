@@ -23,8 +23,8 @@ export interface McpCtx {
 
 export const MCP_INSTRUCTIONS = `Viajes: la app de los viajes compartidos (itinerario, gastos divididos tipo Splitwise e ideas) de la cuenta logueada. Ve y edita lo mismo que en la app; los cambios les llegan al instante a las demás.
 Empezar por list_trips. Si la cuenta está en un solo viaje, el parámetro trip se puede omitir; si no, va el slug o el nombre. get_trip trae integrantes, etapas y ciudades.
-Estructura: el viaje se divide en etapas (una ciudad, fechas y quiénes van). Cada etapa tiene sus días; los planes van en un día (itinerario) o sin día (ideas). Para armar un viaje: add_chapter por ciudad (crea la ciudad y los días), después planes, traslados y alojamientos.
-Gastos: add_expense con el monto en la moneda en que se pagó (sin convertir). Por default lo pagó quien está logueada y se divide en partes iguales entre quienes van a la etapa de esa fecha. Las personas van por nombre. get_balances da quién le debe a quién.
+Estructura: el viaje se divide en etapas (una ciudad, fechas y quiénes van). Cada etapa tiene sus días; los planes van en un día (itinerario) o sin día (ideas). Para armar un viaje: add_chapter por ciudad (crea la ciudad y los días), después planes, traslados y alojamientos. update_trip cambia las fechas del viaje; update_chapter, la ciudad o las fechas de una etapa (y acomoda los días).
+Gastos: add_expense con el monto en la moneda en que se pagó (sin convertir). Por default lo pagó quien está logueada y se divide en partes iguales entre quienes van a la etapa de esa fecha. Las personas van por nombre. Con payment_method y charged_amount/charged_currency se anota la tarjeta y lo que cobró en otra moneda. get_balances da quién le debe a quién.
 Fechas YYYY-MM-DD; horas HH:MM, en la hora local del lugar. Antes de borrar algo, confirmar con la persona.`
 
 const S = {
@@ -165,7 +165,45 @@ async function dayFor(ctx: McpCtx, b: Base, tripId: string, date: string): Promi
   return insert(ctx, 'days', tripId, { date, chapter_id: chapter?.id ?? null, place_id: chapter?.place_id ?? null })
 }
 
+async function ensurePlace(ctx: McpCtx, b: Base, tripId: string, city: string, country?: string, tz?: string): Promise<Row> {
+  const found = b.places.find(p => norm(p.name) === norm(city))
+  if (found) return found
+  if (!tz) throw new Error(`La ciudad ${city} es nueva: falta tz (zona IANA, ej. Europe/Rome).`)
+  const place = await insert(ctx, 'places', tripId, { name: city, country: country?.toUpperCase() ?? null, tz })
+  b.places.push(place)
+  return place
+}
+
+function findChapter(b: Base, ref: string): Row {
+  return b.chapters.find(x => x.id === ref) ?? findByName(b.chapters, ref, 'la etapa')
+}
+
+function instant(b: Base, date?: string, time?: string, tz?: string): { at: string | null; tz: string | null } {
+  if (!date || !time) return { at: null, tz: tz ?? null }
+  const zone = tz ?? placeTz(b, chapterForDate(b, date)?.place_id)
+  if (!zone) throw new Error(`No sé la zona horaria del ${date}: pasá la zona IANA.`)
+  return { at: zonedToUtc(date, time, zone).toISOString(), tz: zone }
+}
+
+function localDateTime(at: string | null, tz: string | null): { date?: string; time?: string } {
+  if (!at || !tz) return {}
+  const p = localParts(new Date(at), tz)
+  return { date: p.date, time: `${String(p.hour).padStart(2, '0')}:${String(p.minute).padStart(2, '0')}` }
+}
+
+async function getRow(ctx: McpCtx, table: string, tripId: string, id: string): Promise<Row> {
+  const row = unwrap(await ctx.db.from(table).select('*').eq('id', id).eq('trip_id', tripId).is('deleted_at', null).maybeSingle()) as Row | null
+  if (!row) throw new Error(`No encontré ese registro (${table} ${id}) en el viaje.`)
+  return row
+}
+
 const money = (minor: number, currency: string) => formatMoney(minor, currency)
+
+function toMinor(amount: unknown, currency: string): number {
+  const minor = Math.round(Number(amount) * 10 ** minorDigits(currency))
+  if (!Number.isFinite(minor) || minor <= 0) throw new Error(`Monto inválido: ${amount}`)
+  return minor
+}
 
 function expenseOut(b: Base, e: Row) {
   const name = (id: string) => b.members.find(m => m.id === id)?.name ?? '?'
@@ -175,6 +213,8 @@ function expenseOut(b: Base, e: Row) {
     paid_by: Object.keys(e.payers ?? {}).map(name),
     split_among: Object.keys(e.shares ?? {}).map(name),
     note: e.note,
+    payment_method: e.payment_method ?? null,
+    charged: e.charged_amount_minor && e.charged_currency ? money(Number(e.charged_amount_minor), e.charged_currency) : null,
   }
 }
 
@@ -234,7 +274,8 @@ tool('get_itinerary', {
       })),
       transports: (unwrap(transports) as Row[]).map(x => ({
         id: x.id, kind: x.kind, status: x.status, code: x.code, carrier: x.carrier, from: x.origin_label, to: x.dest_label,
-        depart: x.depart_at && x.depart_tz ? `${localParts(new Date(x.depart_at), x.depart_tz).date} ${localParts(new Date(x.depart_at), x.depart_tz).hour.toString().padStart(2, '0')}:${localParts(new Date(x.depart_at), x.depart_tz).minute.toString().padStart(2, '0')}` : null,
+        depart: Object.values(localDateTime(x.depart_at, x.depart_tz)).join(' ') || null,
+        arrive: Object.values(localDateTime(x.arrive_at, x.arrive_tz)).join(' ') || null,
         booking_ref: x.booking_ref, notes: x.notes,
       })),
       stays: (unwrap(stays) as Row[]).map(s => ({
@@ -323,12 +364,7 @@ tool('add_chapter', {
     if (a.end_date < a.start_date) throw new Error('end_date es anterior a start_date')
     const t = await resolveTrip(ctx, a.trip)
     const b = await base(ctx, t.id)
-    const cityName = a.city ?? a.name
-    let place = b.places.find(p => norm(p.name) === norm(cityName))
-    if (!place) {
-      if (!a.tz) throw new Error(`La ciudad ${cityName} es nueva: falta tz (zona IANA, ej. Europe/Rome).`)
-      place = await insert(ctx, 'places', t.id, { name: cityName, country: a.country?.toUpperCase() ?? null, tz: a.tz })
-    }
+    const place = await ensurePlace(ctx, b, t.id, a.city ?? a.name, a.country, a.tz)
     const color = a.color ?? '#1677A8'
     const chapter = await insert(ctx, 'chapters', t.id, {
       name: a.name, color, accent: color, emoji: a.emoji ?? null, start_date: a.start_date, end_date: a.end_date,
@@ -338,29 +374,90 @@ tool('add_chapter', {
     const existing = new Set((unwrap(await ctx.db.from('days').select('date').eq('trip_id', t.id).gte('date', a.start_date).lte('date', a.end_date)) as Row[]).map(d => d.date))
     const missing = dateRange(a.start_date, a.end_date).filter(d => !existing.has(d))
     if (missing.length) {
-      unwrap(await ctx.db.from('days').insert(missing.map(date => stamp({ trip_id: t.id, date, chapter_id: chapter.id, place_id: place!.id }))))
+      unwrap(await ctx.db.from('days').insert(missing.map(date => stamp({ trip_id: t.id, date, chapter_id: chapter.id, place_id: place.id }))))
     }
     return { chapter_id: chapter.id, place: place.name, days_created: missing.length, days_already_there: existing.size }
   },
 })
 
 tool('update_chapter', {
-  description: 'Edita una etapa: nombre, fechas, quiénes van, emoji, moneda o color. No mueve los días: si cambian las fechas, los nuevos se crean con add_chapter o al cargar planes.',
+  description: 'Edita una etapa: nombre, ciudad, fechas, quiénes van, emoji, moneda o color. Si cambian las fechas o la ciudad, acomoda los días (crea los que falten).',
   write: true,
-  props: { trip: S.trip, chapter: { type: 'string', description: 'Nombre o id de la etapa.' }, name: S.text, start_date: S.date, end_date: S.date, members: S.names, emoji: S.text, currency: S.text, color: S.text },
+  props: {
+    trip: S.trip, chapter: { type: 'string', description: 'Nombre o id de la etapa.' }, name: S.text,
+    city: { type: 'string', description: 'Ciudad. Si es nueva, crearla con country y tz.' },
+    country: { type: 'string', description: 'Código ISO de 2 letras, para una ciudad nueva.' },
+    tz: { type: 'string', description: 'Zona IANA, para una ciudad nueva.' },
+    start_date: S.date, end_date: S.date, members: S.names, emoji: S.text, currency: S.text, color: S.text,
+  },
   required: ['chapter'],
   async run(ctx, a) {
     assertDate(a.start_date, 'start_date')
     assertDate(a.end_date, 'end_date')
     const t = await resolveTrip(ctx, a.trip)
     const b = await base(ctx, t.id)
-    const c = b.chapters.find(x => x.id === a.chapter) ?? findByName(b.chapters, a.chapter, 'la etapa')
+    const c = findChapter(b, a.chapter)
+    const place = a.city ? await ensurePlace(ctx, b, t.id, a.city, a.country, a.tz) : null
+    const start = a.start_date ?? c.start_date
+    const end = a.end_date ?? c.end_date
+    if (end < start) throw new Error('end_date es anterior a start_date')
     const row = await patch(ctx, 'chapters', t.id, c.id, {
-      name: a.name, start_date: a.start_date, end_date: a.end_date, emoji: a.emoji,
+      name: a.name, start_date: a.start_date, end_date: a.end_date, emoji: a.emoji, place_id: place?.id,
       currency: a.currency?.toUpperCase(), color: a.color, accent: a.color,
       member_ids: a.members ? memberIds(b, a.members) : undefined,
     })
-    return { id: row.id, name: row.name, start_date: row.start_date, end_date: row.end_date, members: memberNames(b, row.member_ids) }
+    Object.assign(c, row)
+
+    const days = unwrap(await ctx.db.from('days').select('*').eq('trip_id', t.id).is('deleted_at', null)) as Row[]
+    const byDate = new Map(days.map(d => [d.date, d]))
+    const inRange = new Set(dateRange(start, end))
+    const missing = [...inRange].filter(d => !byDate.has(d))
+    if (missing.length) {
+      unwrap(await ctx.db.from('days').insert(missing.map(date => stamp({ trip_id: t.id, date, chapter_id: c.id, place_id: row.place_id }))))
+    }
+    let moved = 0
+    for (const d of days) {
+      const mine = d.chapter_id === c.id
+      if (inRange.has(d.date) && (mine || !d.chapter_id)) {
+        if (!mine || d.place_id !== row.place_id) {
+          await patch(ctx, 'days', t.id, d.id, { chapter_id: c.id, place_id: row.place_id })
+          moved++
+        }
+      } else if (mine && !inRange.has(d.date)) {
+        const other = b.chapters.find(x => x.id !== c.id && x.start_date <= d.date && d.date <= x.end_date)
+        await patch(ctx, 'days', t.id, d.id, { chapter_id: other?.id ?? null, place_id: other?.place_id ?? null })
+        moved++
+      }
+    }
+    return {
+      id: row.id, name: row.name, city: b.places.find(p => p.id === row.place_id)?.name ?? null,
+      start_date: row.start_date, end_date: row.end_date, members: memberNames(b, row.member_ids),
+      days_created: missing.length, days_updated: moved,
+    }
+  },
+})
+
+tool('update_trip', {
+  description: 'Edita el viaje: nombre, fechas de inicio y fin, o moneda principal. Las fechas tienen que cubrir todas las etapas.',
+  write: true,
+  props: { trip: S.trip, name: S.text, start_date: S.date, end_date: S.date, base_currency: { type: 'string', description: 'EUR, USD…' } },
+  async run(ctx, a) {
+    assertDate(a.start_date, 'start_date')
+    assertDate(a.end_date, 'end_date')
+    const t = await resolveTrip(ctx, a.trip)
+    const b = await base(ctx, t.id)
+    const start = a.start_date ?? t.start_date
+    const end = a.end_date ?? t.end_date
+    if (end < start) throw new Error('end_date es anterior a start_date')
+    const outside = b.chapters.filter(c => c.start_date < start || c.end_date > end)
+    if (outside.length) throw new Error(`Estas etapas quedan afuera de las fechas: ${outside.map(c => `${c.name} (${c.start_date} a ${c.end_date})`).join(', ')}. Movelas primero.`)
+    const fields = Object.fromEntries(Object.entries({
+      name: a.name, start_date: a.start_date, end_date: a.end_date, base_currency: a.base_currency?.toUpperCase(),
+    }).filter(([, v]) => v !== undefined))
+    if (!Object.keys(fields).length) throw new Error('No hay nada para cambiar.')
+    const row = unwrap(await ctx.db.from('trips').update({ ...fields, updated_at: new Date().toISOString() }).eq('id', t.id).select().maybeSingle()) as Row | null
+    if (!row) throw new Error('No pude editar el viaje.')
+    return { slug: row.slug, name: row.name, start_date: row.start_date, end_date: row.end_date, base_currency: row.base_currency }
   },
 })
 
@@ -440,32 +537,28 @@ tool('delete_plan', {
   },
 })
 
+const TRANSPORT_PROPS = {
+  trip: S.trip, kind: { type: 'string', enum: ['flight', 'bus', 'train', 'car', 'ferry', 'other'] },
+  status: { type: 'string', enum: ['pending', 'booked', 'cancelled'], description: 'Default booked.' },
+  from: { type: 'string', description: 'Origen (texto: "Roma Termini", "EZE").' },
+  to: { type: 'string', description: 'Destino.' },
+  depart_date: S.date, depart_time: S.time, depart_tz: { type: 'string', description: 'Zona IANA del origen. Sin valor: la de la etapa de esa fecha.' },
+  arrive_date: S.date, arrive_time: S.time, arrive_tz: { type: 'string', description: 'Zona IANA del destino. Sin valor: la de la etapa de esa fecha.' },
+  code: { type: 'string', description: 'Vuelo o tren (IB1874).' }, carrier: S.text, booking_ref: S.text, notes: S.text,
+}
+
 tool('add_transport', {
   description: 'Agrega un traslado (vuelo, tren, micro…). Las horas van en la hora local de cada ciudad.',
   write: true,
-  props: {
-    trip: S.trip, kind: { type: 'string', enum: ['flight', 'bus', 'train', 'car', 'ferry', 'other'] },
-    status: { type: 'string', enum: ['pending', 'booked', 'cancelled'], description: 'Default booked.' },
-    from: { type: 'string', description: 'Origen (texto: "Roma Termini", "EZE").' },
-    to: { type: 'string', description: 'Destino.' },
-    depart_date: S.date, depart_time: S.time, depart_tz: { type: 'string', description: 'Zona IANA del origen. Sin valor: la de la etapa de esa fecha.' },
-    arrive_date: S.date, arrive_time: S.time, arrive_tz: { type: 'string', description: 'Zona IANA del destino. Sin valor: la de la etapa de esa fecha.' },
-    code: { type: 'string', description: 'Vuelo o tren (IB1874).' }, carrier: S.text, booking_ref: S.text, notes: S.text,
-  },
+  props: TRANSPORT_PROPS,
   required: ['kind', 'from', 'to'],
   async run(ctx, a) {
     for (const d of [a.depart_date, a.arrive_date]) assertDate(d)
     for (const h of [a.depart_time, a.arrive_time]) assertTime(h)
     const t = await resolveTrip(ctx, a.trip)
     const b = await base(ctx, t.id)
-    const at = (date?: string, time?: string, tz?: string) => {
-      if (!date || !time) return { at: null, tz: tz ?? null }
-      const zone = tz ?? placeTz(b, chapterForDate(b, date)?.place_id)
-      if (!zone) throw new Error(`No sé la zona horaria del ${date}: pasá la zona IANA.`)
-      return { at: zonedToUtc(date, time, zone).toISOString(), tz: zone }
-    }
-    const dep = at(a.depart_date, a.depart_time, a.depart_tz)
-    const arr = at(a.arrive_date, a.arrive_time, a.arrive_tz)
+    const dep = instant(b, a.depart_date, a.depart_time, a.depart_tz)
+    const arr = instant(b, a.arrive_date, a.arrive_time, a.arrive_tz)
     const row = await insert(ctx, 'transports', t.id, {
       kind: a.kind, status: a.status ?? 'booked', origin_label: a.from, dest_label: a.to,
       depart_at: dep.at, depart_tz: dep.tz, arrive_at: arr.at, arrive_tz: arr.tz,
@@ -475,15 +568,57 @@ tool('add_transport', {
   },
 })
 
+tool('update_transport', {
+  description: 'Edita un traslado (id de get_itinerary). Solo cambia lo que se pasa; fecha y hora se pueden cambiar por separado.',
+  write: true,
+  props: { ...TRANSPORT_PROPS, id: S.id },
+  required: ['id'],
+  async run(ctx, a) {
+    for (const d of [a.depart_date, a.arrive_date]) assertDate(d)
+    for (const h of [a.depart_time, a.arrive_time]) assertTime(h)
+    const t = await resolveTrip(ctx, a.trip)
+    const b = await base(ctx, t.id)
+    const cur = await getRow(ctx, 'transports', t.id, a.id)
+    const moved = (prefix: 'depart' | 'arrive') => {
+      const date = a[`${prefix}_date`], time = a[`${prefix}_time`], tz = a[`${prefix}_tz`]
+      if (date === undefined && time === undefined && tz === undefined) return {}
+      const was = localDateTime(cur[`${prefix}_at`], cur[`${prefix}_tz`])
+      const next = instant(b, date ?? was.date, time ?? was.time, tz ?? cur[`${prefix}_tz`] ?? undefined)
+      return { [`${prefix}_at`]: next.at, [`${prefix}_tz`]: next.tz }
+    }
+    const row = await patch(ctx, 'transports', t.id, a.id, {
+      kind: a.kind, status: a.status, origin_label: a.from, dest_label: a.to,
+      code: a.code, carrier: a.carrier, booking_ref: a.booking_ref, notes: a.notes,
+      ...moved('depart'), ...moved('arrive'),
+    })
+    return { id: row.id, from: row.origin_label, to: row.dest_label, depart: Object.values(localDateTime(row.depart_at, row.depart_tz)).join(' ') || null }
+  },
+})
+
+tool('delete_transport', {
+  description: 'Borra un traslado.',
+  write: true,
+  destructive: true,
+  props: { trip: S.trip, id: S.id },
+  required: ['id'],
+  async run(ctx, a) {
+    const t = await resolveTrip(ctx, a.trip)
+    const row = await patch(ctx, 'transports', t.id, a.id, { deleted_at: new Date().toISOString() })
+    return { deleted: `${row.origin_label} → ${row.dest_label}` }
+  },
+})
+
+const STAY_PROPS = {
+  trip: S.trip, name: S.text, kind: { type: 'string', description: 'Airbnb, hotel, hostel…' },
+  status: { type: 'string', enum: ['pending', 'booked', 'cancelled'], description: 'Default booked.' },
+  check_in_date: S.date, check_in_time: S.time, check_out_date: S.date, check_out_time: S.time,
+  address: S.text, booking_url: S.text, maps_url: S.text, contact: S.text, notes: S.text,
+}
+
 tool('add_stay', {
   description: 'Agrega un alojamiento.',
   write: true,
-  props: {
-    trip: S.trip, name: S.text, kind: { type: 'string', description: 'Airbnb, hotel, hostel…' },
-    status: { type: 'string', enum: ['pending', 'booked', 'cancelled'], description: 'Default booked.' },
-    check_in_date: S.date, check_in_time: S.time, check_out_date: S.date, check_out_time: S.time,
-    address: S.text, booking_url: S.text, maps_url: S.text, contact: S.text, notes: S.text,
-  },
+  props: STAY_PROPS,
   required: ['name'],
   async run(ctx, a) {
     for (const d of [a.check_in_date, a.check_out_date]) assertDate(d)
@@ -502,7 +637,66 @@ tool('add_stay', {
   },
 })
 
+tool('update_stay', {
+  description: 'Edita un alojamiento (id de get_itinerary). Solo cambia lo que se pasa.',
+  write: true,
+  props: { ...STAY_PROPS, id: S.id },
+  required: ['id'],
+  async run(ctx, a) {
+    for (const d of [a.check_in_date, a.check_out_date]) assertDate(d)
+    for (const h of [a.check_in_time, a.check_out_time]) assertTime(h)
+    const t = await resolveTrip(ctx, a.trip)
+    const b = await base(ctx, t.id)
+    const row = await patch(ctx, 'stays', t.id, a.id, {
+      name: a.name, kind: a.kind, status: a.status,
+      chapter_id: a.check_in_date ? chapterForDate(b, a.check_in_date, t.member_id)?.id ?? null : undefined,
+      check_in_date: a.check_in_date, check_in_time: a.check_in_time, check_out_date: a.check_out_date, check_out_time: a.check_out_time,
+      address: a.address, booking_url: a.booking_url, maps_url: a.maps_url, contact: a.contact, notes: a.notes,
+    })
+    return { id: row.id, name: row.name, check_in: row.check_in_date, check_out: row.check_out_date }
+  },
+})
+
+tool('delete_stay', {
+  description: 'Borra un alojamiento.',
+  write: true,
+  destructive: true,
+  props: { trip: S.trip, id: S.id },
+  required: ['id'],
+  async run(ctx, a) {
+    const t = await resolveTrip(ctx, a.trip)
+    const row = await patch(ctx, 'stays', t.id, a.id, { deleted_at: new Date().toISOString() })
+    return { deleted: row.name }
+  },
+})
+
 // ---- Gastos ----
+
+const PAYMENT_PROPS = {
+  payment_method: { type: 'string', description: 'Con qué se pagó (ej. "Visa Galicia", "efectivo").' },
+  charged_amount: { type: 'number', description: 'Lo que se cobró en otra moneda (ej. el resumen de la tarjeta en USD). Solo informativo, no cambia los saldos.' },
+  charged_currency: { type: 'string', description: 'Moneda de charged_amount (USD…).' },
+}
+
+function paymentFields(a: Row): Row {
+  if ((a.charged_amount === undefined) !== (a.charged_currency === undefined)) throw new Error('charged_amount y charged_currency van juntos.')
+  const cur = a.charged_currency ? String(a.charged_currency).toUpperCase() : undefined
+  return {
+    payment_method: a.payment_method === '' ? null : a.payment_method,
+    charged_currency: a.charged_amount === null || a.charged_amount === 0 ? null : cur,
+    charged_amount_minor: a.charged_amount === null || a.charged_amount === 0 ? null : cur ? toMinor(a.charged_amount, cur) : undefined,
+  }
+}
+
+function splitExpense(id: string, total: number, currency: string, payer: string, among: string[]) {
+  const mode = among.length === 1 ? 'personal' : 'equal'
+  const split = computeExpense({ id, amount: total, currency, payers: { [payer]: total }, split: { mode, entries: among.map(memberId => ({ memberId })) } })
+  if (!split.ok) throw new Error(split.error)
+  return {
+    split_mode: mode, payers: split.value.payers, shares: split.value.shares,
+    split_inputs: Object.fromEntries(Object.keys(split.value.shares).map(k => [k, 1])),
+  }
+}
 
 tool('add_expense', {
   description: 'Anota un gasto compartido. Por default lo pagó la cuenta logueada y se divide en partes iguales entre quienes van a la etapa de esa fecha.',
@@ -516,6 +710,7 @@ tool('add_expense', {
     paid_by: { type: 'string', description: 'Quién pagó. Sin valor: la cuenta logueada.' },
     split_among: { ...S.names, description: 'Entre quiénes se divide. Sin valor: quienes van a esa etapa. Una sola persona = gasto personal.' },
     note: S.text,
+    ...PAYMENT_PROPS,
   },
   required: ['description', 'amount'],
   async run(ctx, a) {
@@ -526,22 +721,59 @@ tool('add_expense', {
     const payer = a.paid_by ? findByName(b.members, a.paid_by, 'a quien pagó').id : t.member_id
     const chapter = chapterForDate(b, date, payer)
     const currency = String(a.currency ?? chapter?.currency ?? t.base_currency).toUpperCase()
-    const total = Math.round(Number(a.amount) * 10 ** minorDigits(currency))
-    if (!Number.isFinite(total) || total <= 0) throw new Error(`Monto inválido: ${a.amount}`)
+    const total = toMinor(a.amount, currency)
     const among = memberIds(b, a.split_among) ?? chapterMembers(chapter as { member_ids: string[] | null } | null, b.members.map(m => m.id))
-    const mode = among.length === 1 ? 'personal' : 'equal'
     const id = crypto.randomUUID()
-    const split = computeExpense({ id, amount: total, currency, payers: { [payer]: total }, split: { mode, entries: among.map(memberId => ({ memberId })) } })
-    if (!split.ok) throw new Error(split.error)
+    const pay = paymentFields(a)
     const row = await insert(ctx, 'expenses', t.id, {
       id, description: a.description, category: a.category ?? 'otros', currency, amount_minor: total,
       fx_rate: '1', fx_source: 'same', base_amount_minor: total, date,
       chapter_id: chapter?.id ?? null, place_id: chapter?.place_id ?? null,
-      split_mode: mode, payers: split.value.payers, shares: split.value.shares,
-      split_inputs: Object.fromEntries(Object.keys(split.value.shares).map(k => [k, 1])),
+      ...splitExpense(id, total, currency, payer, among),
       note: a.note ?? null,
+      payment_method: pay.payment_method ?? null, charged_amount_minor: pay.charged_amount_minor ?? null, charged_currency: pay.charged_currency ?? null,
     })
     return expenseOut(b, row)
+  },
+})
+
+tool('update_expense', {
+  description: 'Edita un gasto (id de list_expenses). Solo cambia lo que se pasa. Si cambian el monto, quién pagó o entre quiénes, se vuelve a dividir en partes iguales (los gastos con división a mano se editan en la app).',
+  write: true,
+  props: {
+    trip: S.trip, id: S.id, description: S.text,
+    amount: { type: 'number', description: 'Monto total, en la moneda en que se pagó.' },
+    currency: S.text, date: S.date,
+    category: { type: 'string', enum: CATEGORIES.map(c => c.id) },
+    paid_by: { type: 'string', description: 'Quién pagó.' },
+    split_among: S.names,
+    note: S.text,
+    ...PAYMENT_PROPS,
+  },
+  required: ['id'],
+  async run(ctx, a) {
+    assertDate(a.date)
+    const t = await resolveTrip(ctx, a.trip)
+    const b = await base(ctx, t.id)
+    const e = await getRow(ctx, 'expenses', t.id, a.id)
+    const currency = a.currency ? String(a.currency).toUpperCase() : e.currency
+    const fields: Row = { description: a.description, category: a.category, note: a.note, date: a.date, currency: a.currency ? currency : undefined, ...paymentFields(a) }
+    const payers = Object.keys(e.payers ?? {})
+    if (a.date) {
+      const chapter = chapterForDate(b, a.date, payers[0])
+      fields.chapter_id = chapter?.id ?? null
+      fields.place_id = chapter?.place_id ?? null
+    }
+    if (a.amount !== undefined || a.currency || a.paid_by || a.split_among) {
+      const plain = e.split_mode === 'equal' || e.split_mode === 'personal'
+      if (!plain && !a.split_among) throw new Error('Este gasto tiene una división a mano: pasá split_among para dividirlo en partes iguales, o editalo en la app.')
+      if (!a.paid_by && payers.length !== 1) throw new Error('Este gasto lo pagaron varias personas: pasá paid_by o editalo en la app.')
+      const total = a.amount !== undefined ? toMinor(a.amount, currency) : Number(e.amount_minor)
+      const payer = a.paid_by ? findByName(b.members, a.paid_by, 'a quien pagó').id : payers[0]!
+      const among = memberIds(b, a.split_among) ?? Object.keys(e.shares ?? {})
+      Object.assign(fields, { amount_minor: total, base_amount_minor: total, ...splitExpense(e.id, total, currency, payer, among) })
+    }
+    return expenseOut(b, await patch(ctx, 'expenses', t.id, e.id, fields))
   },
 })
 

@@ -92,6 +92,10 @@ export interface Expense extends SyncMeta {
   split_inputs: Record<string, number>
   receipt_path: string | null
   note: string | null
+  /** Con qué se pagó y cuánto se cobró en otra moneda (solo informativo, lo carga el MCP). */
+  payment_method?: string | null
+  charged_amount_minor?: number | null
+  charged_currency?: string | null
 }
 
 export interface Settlement extends SyncMeta {
