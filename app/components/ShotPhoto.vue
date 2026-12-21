@@ -41,10 +41,10 @@ onBeforeUnmount(() => url.value && URL.revokeObjectURL(url.value))
         v-if="url"
         :src="url"
         :alt="alt"
-        class="analog aspect-[4/3] w-full object-cover"
+        class="analog aspect-4/3 w-full object-cover"
         :class="revealing ? 'revelando' : ''"
       >
-      <div v-else class="grid aspect-[4/3] w-full place-items-center bg-paper-2 text-[14px] text-ink-soft">
+      <div v-else class="grid aspect-4/3 w-full place-items-center bg-paper-2 text-[14px] text-ink-soft">
         La foto se ve con señal
       </div>
       <template v-if="url">

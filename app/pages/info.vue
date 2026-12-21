@@ -182,7 +182,7 @@ async function addSection() {
               <textarea :id="`b-${i.id}`" v-model="form.body" class="input" rows="8" />
               <p class="mt-1 text-[12px] text-ink-soft">Un dato por renglón. “Título: texto” se ve con título, los teléfonos se pueden tocar para llamar y “Ojo: …” se ve como aviso.</p>
             </div>
-            <label class="flex min-h-11 items-center gap-3 font-semibold"><input v-model="form.needs_check" type="checkbox" class="h-6 w-6 accent-[#972db5]"> Falta verificar</label>
+            <label class="flex min-h-11 items-center gap-3 font-semibold"><input v-model="form.needs_check" type="checkbox" class="h-6 w-6 accent-violet-deep"> Falta verificar</label>
             <div class="flex gap-2">
               <button type="button" class="btn btn-secondary flex-1" @click="editing = null">Cancelar</button>
               <button type="submit" class="btn btn-primary flex-1">Guardar</button>

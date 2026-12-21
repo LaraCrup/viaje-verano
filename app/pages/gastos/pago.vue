@@ -95,7 +95,7 @@ async function remove() {
           <input id="pay-amount" v-model="amountText" class="input min-w-0 flex-1 text-[18px] font-bold tabular" inputmode="decimal" placeholder="0,00">
           <div class="relative shrink-0">
             <label for="pay-currency" class="sr-only">Moneda</label>
-            <select id="pay-currency" v-model="currency" class="input w-[104px] appearance-none pr-9 font-semibold">
+            <select id="pay-currency" v-model="currency" class="input w-26 appearance-none pr-9 font-semibold">
               <option v-for="c in [...new Set([base, ...DEFAULT_CURRENCIES, currency])]" :key="c" :value="c">{{ c }}</option>
             </select>
             <NavIcon name="chevron" :size="16" class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rotate-90 text-ink-soft" />

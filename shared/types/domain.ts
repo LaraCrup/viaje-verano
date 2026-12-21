@@ -29,6 +29,8 @@ export interface Trip {
   end_date: string
   base_currency: string
   home_tz: string
+  /** Paleta de la app para este viaje (app/assets/css/main.css). */
+  theme?: 'rosa' | 'celeste'
   updated_at?: string
 }
 
@@ -340,6 +342,8 @@ export interface Food extends SyncMeta {
 /** Privada: la base solo se la entrega a su dueña. */
 export interface WishlistItem extends SyncMeta {
   member_id: string
+  /** Cuenta de la dueña: la wishlist es de la persona, se ve desde todos sus viajes. */
+  user_id?: string | null
   text: string
   note: string | null
   price: string | null

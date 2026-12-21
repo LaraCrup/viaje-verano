@@ -26,7 +26,7 @@ export function useScope() {
   }
 
   const chapters = computed(() => data.chapters.filter(c => chapterOk(c.id)))
-  const days = computed(() => data.days.filter(d => chapterOk(d.chapter_id ?? chapterForDate(d.date)?.id)))
+  const days = computed(() => data.days.filter(d => dateOk(d.date)))
   const stays = computed(() => data.stays.filter(s => chapterOk(s.chapter_id)))
   const transports = computed(() => data.transports.filter(t => chapterOk(transportChapterId(t))))
   const plans = computed(() => data.plans.filter(p => chapterOk(p.chapter_id)))

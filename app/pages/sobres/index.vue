@@ -16,7 +16,7 @@ const before = computed(() => !!scope.window.value && today.value < scope.window
   <div>
     <PageHeader title="Sobres del día" back="/mas" sticker="heart" />
 
-    <NuxtLink v-if="revealOpen" to="/sobres/final" class="mb-4 flex items-center gap-3 rounded-[var(--radius-card)] bg-amethyst p-4 text-white">
+    <NuxtLink v-if="revealOpen" to="/sobres/final" class="mb-4 flex items-center gap-3 rounded-(--radius-card) bg-amethyst p-4 text-white">
       <span class="text-[24px]" aria-hidden="true">💌</span>
       <span class="min-w-0 flex-1">
         <span class="block font-display font-extrabold">Es la última noche</span>

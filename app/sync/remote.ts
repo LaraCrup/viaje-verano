@@ -80,7 +80,9 @@ export function supabaseRemote(sb: SupabaseClient): Remote {
     async select(table, tripId, since, offset, limit) {
       try {
         let q = sb.from(table).select('*')
-        q = table === 'trips' ? q.eq('id', tripId) : q.eq('trip_id', tripId)
+        // La wishlist es de la persona: se trae la de todos sus viajes (la base solo entrega la propia).
+        if (table === 'trips') q = q.eq('id', tripId)
+        else if (table !== 'wishlist_items') q = q.eq('trip_id', tripId)
         if (since) q = q.gt('updated_at', since)
         const { data, error, status } = await q.order('updated_at').order('id').range(offset, offset + limit - 1).abortSignal(signal())
         if (error) return { kind: classify(error, status), message: friendlyError(error) }

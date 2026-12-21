@@ -6,7 +6,8 @@ const { data, me, chapterById } = useTripData()
 const scope = useScope()
 const { show } = useToast()
 
-const mine = computed(() => data.wishlist_items.filter(w => w.member_id === me.value?.id))
+// En el celular solo está la propia, de todos sus viajes.
+const mine = computed(() => data.wishlist_items)
 const todo = computed(() => mine.value.filter(w => !w.bought))
 const bought = computed(() => mine.value.filter(w => w.bought))
 
@@ -29,7 +30,7 @@ async function save() {
   if (!form.text.trim() || !urlOk.value || !me.value) return
   await saveRow('wishlist_items', {
     ...(editing.value ?? { bought: false }),
-    member_id: me.value.id,
+    member_id: editing.value?.member_id ?? me.value.id,
     text: form.text.trim(),
     price: form.price.trim() || null,
     url: form.url.trim() || null,

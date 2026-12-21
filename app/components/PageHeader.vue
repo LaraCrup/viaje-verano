@@ -23,7 +23,7 @@ function goBack() {
       <h1 class="relative inline-block">
         {{ title }}
         <svg class="absolute -bottom-1.5 left-0 h-2 w-full" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true">
-          <path d="M1 5c12-4 22 2 34-1s22-3 34 0 20 1 30-2" fill="none" stroke="#f9b3d1" stroke-width="4" stroke-linecap="round" />
+          <path d="M1 5c12-4 22 2 34-1s22-3 34 0 20 1 30-2" fill="none" stroke-width="4" stroke-linecap="round" style="stroke:var(--color-blush)" />
         </svg>
       </h1>
       <p v-if="subtitle" class="mt-1 text-[14px] text-ink-soft">{{ subtitle }}</p>

@@ -79,7 +79,7 @@ async function finish(wasCaught: boolean) {
       <p class="mt-2 font-display text-[24px] font-extrabold">{{ current?.name }}</p>
       <button
         type="button"
-        class="mt-4 grid min-h-40 w-full touch-none select-none place-items-center rounded-[var(--radius-card)] px-4"
+        class="mt-4 grid min-h-40 w-full touch-none select-none place-items-center rounded-(--radius-card) px-4"
         :class="peeking ? 'bg-amethyst text-white' : 'bg-paper-2 text-ink'"
         style="-webkit-touch-callout: none"
         @pointerdown.prevent="peek(true)"

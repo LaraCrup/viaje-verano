@@ -32,7 +32,7 @@ function tileUrl(t: { x: number; y: number; z: number }) {
 </script>
 
 <template>
-  <figure v-if="map" class="overflow-hidden rounded-[var(--radius-card)] bg-paper-2 shadow-[var(--shadow-paper)]">
+  <figure v-if="map" class="overflow-hidden rounded-(--radius-card) bg-paper-2 shadow-(--shadow-paper)">
     <div ref="box" class="relative w-full overflow-hidden" :style="{ height: `${map.height * scale}px` }">
       <div
         class="absolute left-0 top-0 origin-top-left"

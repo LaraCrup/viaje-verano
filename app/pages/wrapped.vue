@@ -6,7 +6,7 @@ import { closestPoll, tally } from '#shared/plans/polls'
 import { ranked } from '#shared/money/stats'
 import { standings } from '#shared/games/scores'
 import { timesPicked } from '#shared/roulette/spin'
-import { formatDayLong } from '#shared/time/tz'
+import { formatDayLong, formatDayNumeric } from '#shared/time/tz'
 import { COUNTRY_FLAGS, COUNTRY_NAMES, topEntry, totalKm, visited } from '#shared/wrapped'
 
 definePageMeta({ layout: false })
@@ -80,22 +80,22 @@ const foodsTried = computed(() => scope.foods.value.filter(f => f.tried))
 
 type Slide = { id: string; bg: string; fg?: string }
 const slides = computed<Slide[]>(() => {
-  if (!isOpen.value) return [{ id: 'cerrado', bg: '#2f1847' }]
+  if (!isOpen.value) return [{ id: 'cerrado', bg: 'var(--color-amethyst)' }]
   const s: Slide[] = [
-    { id: 'intro', bg: '#c62e65' },
-    { id: 'lugares', bg: '#624763' },
-    { id: 'km', bg: '#972db5' },
-    { id: 'gasto', bg: '#2f1847' },
+    { id: 'intro', bg: 'var(--color-berry)' },
+    { id: 'lugares', bg: 'var(--color-grape)' },
+    { id: 'km', bg: 'var(--color-violet-deep)' },
+    { id: 'gasto', bg: 'var(--color-amethyst)' },
   ]
-  if (topCat.value) s.push({ id: 'categoria', bg: '#9c285d' })
-  if (topPayer.value) s.push({ id: 'pagadora', bg: '#972db5' })
-  if (fiercest.value) s.push({ id: 'votacion', bg: '#624763' })
-  if (wheelTop.value) s.push({ id: 'ruleta', bg: '#9c285d' })
-  if (foodsTried.value.length) s.push({ id: 'comidas', bg: '#c62e65' })
-  if (gameTable.value.length) s.push({ id: 'juegos', bg: '#972db5' })
-  if (envelopeRows.value.length) s.push({ id: 'sobres', bg: '#624763' })
-  if (photos.value.length) s.push({ id: 'fotos', bg: '#2f1847' })
-  s.push({ id: 'fin', bg: '#c62e65' })
+  if (topCat.value) s.push({ id: 'categoria', bg: 'var(--color-primary-dark)' })
+  if (topPayer.value) s.push({ id: 'pagadora', bg: 'var(--color-violet-deep)' })
+  if (fiercest.value) s.push({ id: 'votacion', bg: 'var(--color-grape)' })
+  if (wheelTop.value) s.push({ id: 'ruleta', bg: 'var(--color-primary-dark)' })
+  if (foodsTried.value.length) s.push({ id: 'comidas', bg: 'var(--color-berry)' })
+  if (gameTable.value.length) s.push({ id: 'juegos', bg: 'var(--color-violet-deep)' })
+  if (envelopeRows.value.length) s.push({ id: 'sobres', bg: 'var(--color-grape)' })
+  if (photos.value.length) s.push({ id: 'fotos', bg: 'var(--color-amethyst)' })
+  s.push({ id: 'fin', bg: 'var(--color-berry)' })
   return s
 })
 
@@ -128,9 +128,9 @@ async function exportImage() {
   c.width = W
   c.height = H
   const g = c.getContext('2d')!
-  g.fillStyle = '#fbf5ec'
+  g.fillStyle = themeColor('paper')
   g.fillRect(0, 0, W, H)
-  g.strokeStyle = '#e8d6c8'
+  g.strokeStyle = themeColor('dot')
   g.lineWidth = 2
   for (let x = 0; x < W; x += 54) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke() }
   for (let y = 0; y < H; y += 54) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke() }
@@ -143,13 +143,13 @@ async function exportImage() {
     g.fillRect(-80, -26, 160, 52)
     g.restore()
   })
-  g.fillStyle = '#2f1847'
+  g.fillStyle = themeColor('amethyst')
   g.textAlign = 'center'
   g.font = '800 86px "Shantell Sans"'
   g.fillText('Nuestro viaje', W / 2, 300)
   g.font = '600 40px Montserrat'
-  g.fillStyle = '#624763'
-  g.fillText('21/12/2026 → 14/01/2027', W / 2, 370)
+  g.fillStyle = themeColor('grape')
+  if (data.trip) g.fillText(`${formatDayNumeric(data.trip.start_date)}/${data.trip.start_date.slice(0, 4)} → ${formatDayNumeric(data.trip.end_date)}/${data.trip.end_date.slice(0, 4)}`, W / 2, 370)
 
   const rows: [string, string][] = [
     ['🌍', `${v.value.countries.length} países · ${v.value.cities.length} ciudades`],
@@ -163,7 +163,7 @@ async function exportImage() {
   let y = 560
   for (const [emoji, text] of rows) {
     g.fillStyle = '#ffffff'
-    g.strokeStyle = '#2f1847'
+    g.strokeStyle = themeColor('amethyst')
     g.lineWidth = 5
     g.beginPath()
     g.roundRect(80, y - 90, W - 160, 150, 28)
@@ -171,7 +171,7 @@ async function exportImage() {
     g.stroke()
     g.textAlign = 'left'
     g.font = '70px sans-serif'
-    g.fillStyle = '#2f1847'
+    g.fillStyle = themeColor('amethyst')
     g.fillText(emoji, 120, y + 10)
     g.font = '700 40px Montserrat'
     const max = W - 360
@@ -182,7 +182,7 @@ async function exportImage() {
   }
   g.textAlign = 'center'
   g.font = '700 60px "Shantell Sans"'
-  g.fillStyle = '#c62e65'
+  g.fillStyle = themeColor('berry')
   g.fillText(data.members.map(m => m.name).join(' · '), W / 2, H - 160, W - 120)
 
   const blob = await new Promise<Blob | null>(r => c.toBlob(r, 'image/png'))
@@ -216,7 +216,7 @@ async function exportImage() {
 
     <!-- Contenido: tocar a la izquierda vuelve, a la derecha avanza -->
     <button type="button" class="flex flex-1 flex-col items-center justify-center px-8 text-center" :aria-label="isOpen ? `Historia ${i + 1} de ${slides.length}. Tocá para seguir.` : undefined" @click="onTap">
-      <div :key="current.id" class="rise flex w-full max-w-[420px] flex-col items-center gap-4" aria-live="polite">
+      <div :key="current.id" class="rise flex w-full max-w-105 flex-col items-center gap-4" aria-live="polite">
         <template v-if="!data.loaded || !data.days.length">
           <Sticker name="plane" :size="80" animate />
           <p class="text-[16px]">Juntando los recuerdos…</p>

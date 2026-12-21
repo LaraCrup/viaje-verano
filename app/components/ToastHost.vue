@@ -28,7 +28,7 @@ function onUp() {
       <div
         v-for="t in toasts"
         :key="t.id"
-        class="pointer-events-auto flex w-full max-w-[520px] touch-pan-y items-start gap-3 rounded-2xl border-l-[5px] px-4 py-3 text-[14px] font-semibold shadow-[0_12px_30px_-12px_rgb(47_24_71/0.45)]"
+        class="pointer-events-auto flex w-full max-w-130 touch-pan-y items-start gap-3 rounded-2xl border-l-[5px] px-4 py-3 text-[14px] font-semibold shadow-[0_12px_30px_-12px_color-mix(in_srgb,var(--color-amethyst)_45%,transparent)]"
         :class="tones[t.tone]"
         :style="drag.id === t.id ? { transform: `translateX(${drag.dx}px)`, opacity: String(1 - Math.min(Math.abs(drag.dx) / 200, 0.7)), transition: 'none' } : undefined"
         role="status"

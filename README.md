@@ -15,16 +15,12 @@ Es un PWA (se instala desde el navegador) y funciona sin conexión.
    - **Nombre:** `viaje-2026`.
    - **Región:** Central EU (Frankfurt).
    - **Contraseña de la base:** generala y guardala.
-2. Activá el ingreso sin cuenta: **Authentication → Sign In / Providers → Allow anonymous sign-ins → ON**.
+2. En **Authentication → Sign In / Providers**: **Email** prendido y **Allow new users to sign up** apagado (las cuentas las creás vos).
 3. Copiá la **Project URL** y la **Publishable key** desde **Connect** o **Project Settings → API Keys**. Nunca uses la secret key.
 4. Cargá las tablas y los datos con una de estas dos opciones:
    - **Opción A:** pedile a Claude que aplique las migraciones con el conector de Supabase.
    - **Opción B:** en **SQL Editor**, pegá y corré en orden todos los archivos de `supabase/migrations/` (del `…01_schema` al último) y al final `supabase/seed.sql`.
-5. Poné el PIN del grupo en el **SQL Editor**. Tiene que tener 6 dígitos o más, y nunca va al repo:
-   ```sql
-   select set_trip_pin('viaje-2026', 'TU_PIN');
-   ```
-   Esta función solo se puede correr desde el SQL Editor. La app no puede llamarla.
+5. Creá las cuentas y sumalas a los viajes (sección 5).
 
 ## 2. Correr la app
 
@@ -39,7 +35,7 @@ npm run dev
 ## 3. Deploy en Vercel
 
 1. Subí el repo a GitHub e importalo en Vercel. Detecta Nuxt solo.
-2. En **Settings → Environment Variables**, cargá `NUXT_PUBLIC_SUPABASE_URL`, `NUXT_PUBLIC_SUPABASE_KEY` y `NUXT_PUBLIC_TRIP_SLUG=viaje-2026`.
+2. En **Settings → Environment Variables**, cargá `NUXT_PUBLIC_SUPABASE_URL` y `NUXT_PUBLIC_SUPABASE_KEY`.
 3. El plan free de Supabase pausa el proyecto después de 7 días sin uso. Si pasa, entrá al dashboard y tocá **Restore**. Durante el viaje se usa todos los días, así que no debería pausarse.
 
 ## 4. El aviso de las 20hs
@@ -60,19 +56,37 @@ Cada 10 minutos la base (`pg_cron`) llama a la función `avisos`, que le manda u
    ```
 5. Cada una lo activa en **Más → Aviso de las 20hs**. En iPhone primero hay que agregar la app a la pantalla de inicio y abrirla desde ahí.
 
-## 5. Invitar a las chicas
+## 5. Cuentas y viajes
 
-1. Pasales el link de la app y el PIN del grupo por privado.
-2. Cada una abre la app, toca su nombre y pone el PIN (distingue mayúsculas de minúsculas).
-3. Queda guardado en el celular: la próxima vez entra directo, aunque no tenga señal.
-4. Cada una la agrega a la pantalla de inicio del iPhone: **Compartir → Agregar a inicio**. Así abre como una app y el celular no borra los datos guardados.
+Cada persona entra con mail y contraseña. Las cuentas las creás vos (el mail puede ser inventado) y cada cuenta ve solo los viajes donde la sumaste.
+
+1. **Authentication → Users → Add user → Create new user**: mail, contraseña y **Auto Confirm User** prendido.
+2. Sumala a un viaje desde el **SQL Editor** (solo se puede desde ahí). Si en ese viaje ya hay una integrante con ese nombre, le vincula la cuenta; si no, la crea:
+   ```sql
+   select add_to_trip('juli@viaje.app', 'viaje-2026', 'Juli');
+   select add_to_trip('juli@viaje.app', 'otro-viaje', 'Juli', '#2e86c6', '🌊');  -- color y emoji opcionales
+   select remove_from_trip('juli@viaje.app', 'otro-viaje');                      -- le saca el acceso, sus datos quedan
+   ```
+3. Un viaje nuevo es una fila en `trips` (con su `slug` y su paleta en `theme`: `rosa` o `celeste`, definidas en `app/assets/css/main.css`) y después `add_to_trip` para cada una. Quien no tiene cuenta (para dividir gastos) va como fila en `members` sin `user_id`.
+4. Pasale a cada una el link de la app, su mail y su contraseña. Queda guardado en el celular: la próxima vez entra directo, aunque no tenga señal. Que la agregue a la pantalla de inicio del iPhone (**Compartir → Agregar a inicio**), así el celular no borra los datos guardados.
+
+Con más de un viaje, arriba de Hoy y en **Más → Mis viajes** se elige cuál mirar. Los viajes nuevos aparecen la próxima vez que abre la app con señal.
+
+Los celulares que entraron antes con nombre + PIN siguen andando (sesión anónima en `trip_sessions`) hasta que cierren sesión.
+
+## 6. MCP (Claude)
+
+`/api/mcp` deja que Claude lea y cargue cosas de los viajes de tu cuenta: gastos, saldos, etapas, días, planes, ideas, traslados y alojamientos. Es JSON-RPC a mano, como Registro (`server/api/mcp.ts`, tools en `server/utils/mcpTools.ts`). Corre con el token de la persona, así que ve lo mismo que en la app (RLS); nunca usa el service role.
+
+1. En Supabase: **Authentication → OAuth Server** → habilitado, **dynamic client registration** prendido, authorization path `/oauth/consent`. En **URL Configuration**, Site URL = la URL de la app en Vercel, sin `/` al final.
+2. Conectar: claude.ai → Conectores → Agregar conector personalizado → `https://viaje-taglit.vercel.app/api/mcp`, entrar con mail y contraseña, **Permitir**. En Claude Code: `claude mcp add --scope user --transport http viajes https://viaje-taglit.vercel.app/api/mcp`.
 
 ---
 
 ## Cómo está hecho
 
 ### Datos
-- Todo cuelga de `trips`, así la base sirve para más de un viaje.
+- Todo cuelga de `trips`. El celular guarda los viajes de la cuenta (`my_trips`, en `localStorage` `viaje-sesiones`) y cuál es el activo; la cola de cambios es una sola para todos.
 - Los montos son enteros en unidades menores (`bigint`): no se usan floats en ningún paso.
 - Los horarios se guardan en UTC (`timestamptz`) junto con la zona IANA del lugar.
 - Cada gasto es una sola fila. Quién pagó (`payers`) y cómo se dividió (`shares`) van en `jsonb`, así se guarda y sincroniza todo junto. Un trigger valida que lo pagado y lo dividido sumen el total.
@@ -80,7 +94,7 @@ Cada 10 minutos la base (`pg_cron`) llama a la función `avisos`, que le manda u
 - Los borrados son lógicos (`deleted_at`). `activity_log` guarda quién hizo cada cambio y cómo estaba antes, y se puede volver a una versión anterior desde la app.
 
 ### Seguridad
-- Cada celular inicia una sesión anónima de Supabase. Para vincularla con una integrante usa la RPC `join_with_pin` (nombre + PIN, con bcrypt y límite de 5 intentos cada 10 minutos) (en la base también existe `redeem_invite`, para links personales, pero la app ya no lo usa).
+- Se entra con mail y contraseña (Supabase Auth). Una cuenta está en un viaje si tiene una fila en `members` con su `user_id` (`add_to_trip`). Desde la app no se puede cambiar ese vínculo (trigger `a_keep_user`). El acceso viejo con nombre + PIN (`join_with_pin`, `trip_sessions`) sigue valiendo para los celulares que ya habían entrado, pero la app ya no lo ofrece.
 - Las policies RLS hacen que solo las integrantes del viaje lean y escriban. No hay `DELETE`.
 - Los votos solo los puede editar su dueña.
 - Los sobres de las demás no se pueden leer hasta el último día, y la wishlist nunca: lo controla la base, no la pantalla. Por eso ninguno de los dos queda en `activity_log`, que leen todas.
@@ -114,7 +128,7 @@ Cada 10 minutos la base (`pg_cron`) llama a la función `avisos`, que le manda u
 - La tabla general y los mejores memes aparecen la última noche.
 
 ### Qué comer (pestaña de Planes) y wishlist (`/wishlist`)
-- Las comidas de cada ciudad se cargan con la migración `…14_que_comer.sql` y después se editan desde la app. La wishlist es privada de cada una.
+- Las comidas de cada ciudad se cargan con la migración `…14_que_comer.sql` y después se editan desde la app. La wishlist es privada de cada una y es de la persona, no del viaje (`wishlist_items.user_id`): se ve igual desde todos sus viajes.
 
 ### Carpetas
 ```
@@ -142,7 +156,7 @@ TEST_PIN=123456 npm run test:db     # seguridad de la base (el PIN local se sete
 # La app queda apuntando a la base con la que se construye: para los e2e, siempre la local
 NUXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:55421 NUXT_PUBLIC_SUPABASE_KEY=<publishable local> npm run build
 PORT=3200 node .output/server/index.mjs
-E2E_BASE_URL=http://localhost:3200 TEST_PIN=123456 npm run test:e2e
+E2E_BASE_URL=http://localhost:3200 TEST_PASSWORD=<la de las cuentas> npm run test:e2e   # cuentas {nombre}@test.local sumadas con add_to_trip
 ```
 
 Los e2e crean datos, así que nunca van contra producción: el navegador de Playwright tiene bloqueado `*.supabase.co`.

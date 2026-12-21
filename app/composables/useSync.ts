@@ -148,11 +148,12 @@ async function subscribeRealtime(tripId: string) {
   }
 }
 
-export function startSync(tripId: string) {
-  if (syncState.started && tripIdActive === tripId) return
-  tripIdActive = tripId
-  syncState.started = true
+let wired = false
 
+/** Listeners del celular: se enganchan una sola vez, sirven para cualquier viaje. */
+function wire() {
+  if (wired) return
+  wired = true
   const db = getDb()
   liveQuery(() => db.outbox.count()).subscribe(n => (syncState.pending = n))
   liveQuery(() => db.failed.count()).subscribe(n => (syncState.failed = n))
@@ -169,10 +170,19 @@ export function startSync(tripId: string) {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') syncSoon(0)
   })
-  timer = setInterval(() => void syncNow(), 30_000)
 
   // Que el navegador no borre los datos guardados (clave en iPhone).
   void navigator.storage?.persist?.()
+}
+
+/** Arranca (o cambia de viaje): Realtime y la bajada pasan al viaje nuevo. La cola es una sola para todos. */
+export function startSync(tripId: string) {
+  if (syncState.started && tripIdActive === tripId) return
+  tripIdActive = tripId
+  syncState.started = true
+  syncState.lastSync = null
+  wire()
+  timer ??= setInterval(() => void syncNow(), 30_000)
 
   needsPull = true
   void subscribeRealtime(tripId)
@@ -185,6 +195,7 @@ export function stopSync() {
   if (old) void sb().removeChannel(old)
   syncState.realtime = 'off'
   if (timer) clearInterval(timer)
+  timer = null
   syncState.started = false
   tripIdActive = ''
 }

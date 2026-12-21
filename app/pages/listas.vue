@@ -90,7 +90,7 @@ async function assign(i: ChecklistItem, memberId: string) {
     </div>
 
     <template v-if="tab === 'grupo' && items.length">
-      <section v-if="orphans.length" class="mb-3 rounded-[var(--radius-card)] bg-warn-soft p-4">
+      <section v-if="orphans.length" class="mb-3 rounded-(--radius-card) bg-warn-soft p-4">
         <h2 class="text-[16px] text-warn">{{ orphans.length === 1 ? 'Hay una cosa que no lleva nadie' : `Hay ${orphans.length} cosas que no lleva nadie` }}</h2>
         <ul class="mt-2 space-y-2">
           <li v-for="i in orphans" :key="i.id" class="flex items-center gap-2">

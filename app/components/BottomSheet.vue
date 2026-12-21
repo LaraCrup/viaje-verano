@@ -72,7 +72,7 @@ function onUp() {
 <template>
   <dialog
     ref="dialog"
-    class="sheet m-0 mt-auto max-h-[88dvh] w-full max-w-none rounded-t-[28px] bg-paper p-0 text-ink shadow-[0_-12px_40px_-12px_rgb(47_24_71/0.35)] sm:mx-auto sm:max-w-[560px]"
+    class="sheet m-0 mt-auto max-h-[88dvh] w-full max-w-none rounded-t-[28px] bg-paper p-0 text-ink shadow-[0_-12px_40px_-12px_color-mix(in_srgb,var(--color-amethyst)_35%,transparent)] sm:mx-auto sm:max-w-140"
     :class="shown ? 'is-shown' : ''"
     :style="{
       transform: shown ? `translateY(${dragY}px)` : 'translateY(100%)',

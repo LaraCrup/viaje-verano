@@ -27,3 +27,8 @@ export function inkFor(color: string | null | undefined): string {
   if (!color || !/^#[0-9a-f]{3,8}$/i.test(color)) return INK
   return contrast(color, '#fbf5ec') >= 4.5 ? color : INK
 }
+
+/** Color de la paleta del viaje activo (para canvas y librerías que no leen CSS). */
+export function themeColor(name: string): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(`--color-${name}`).trim()
+}

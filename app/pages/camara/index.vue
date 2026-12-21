@@ -112,10 +112,10 @@ onMounted(() => void resolvePlaces())
 
     <!-- Cámara abierta: no se ve nada, solo el disparador -->
     <template v-if="state === 'ready'">
-      <section class="relative overflow-hidden rounded-[var(--radius-card)] bg-amethyst">
+      <section class="relative overflow-hidden rounded-(--radius-card) bg-amethyst">
         <!-- La imagen de la cámara: tiene que estar en pantalla para poder sacar la foto, pero va invisible -->
         <video ref="video" class="absolute inset-0 h-full w-full object-cover opacity-0" autoplay muted playsinline aria-hidden="true" />
-        <div class="relative grid min-h-[320px] place-items-center p-6 text-center">
+        <div class="relative grid min-h-80 place-items-center p-6 text-center">
           <div>
             <p class="font-display text-[18px] font-extrabold text-white">Apuntá y dispará</p>
             <p class="mx-auto mt-1 max-w-[26ch] text-[14px] text-blush">

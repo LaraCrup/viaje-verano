@@ -1,113 +1,111 @@
 /**
- * Quién está usando este celular.
+ * Quién está usando este celular y en qué viajes está.
  *
- * La sesión se guarda en el celular (localStorage) para que la app abra sin
- * señal. Entrar necesita conexión una sola vez, con
- * nombre + PIN del grupo.
+ * Se entra con mail y contraseña (las cuentas las crea quien administra). Los viajes
+ * de cada cuenta salen de la base (`my_trips`) y se guardan en el celular
+ * (localStorage) para que la app abra sin señal. Se mira un viaje a la vez: el activo.
  */
 import { sb } from '~/lib/supabase'
-import { getDb, wipeLocal, wipePrivate } from '~/sync/db'
+import { getDb, wipePrivate } from '~/sync/db'
 
 export interface LocalSession {
   tripId: string
   memberId: string
   slug: string
-  joinedAt: string
-}
-
-export interface PublicMember {
-  id: string
   name: string
-  color: string
-  emoji: string | null
 }
 
-const KEY = 'viaje-sesion'
+interface Stored {
+  active: string | null
+  list: LocalSession[]
+}
 
-function read(): LocalSession | null {
+type RemoteTrip = { trip_id: string; member_id: string; slug: string; name: string }
+
+const KEY = 'viaje-sesiones'
+/** Formato de cuando había un solo viaje: se pasa al nuevo la primera vez. */
+const LEGACY_KEY = 'viaje-sesion'
+
+function read(): Stored {
   try {
     const raw = localStorage.getItem(KEY)
-    return raw ? (JSON.parse(raw) as LocalSession) : null
+    if (raw) return JSON.parse(raw) as Stored
+    const legacy = localStorage.getItem(LEGACY_KEY)
+    if (!legacy) return { active: null, list: [] }
+    const s = JSON.parse(legacy) as Omit<LocalSession, 'name'>
+    const cached = JSON.parse(localStorage.getItem('viaje-publico') ?? 'null') as { name?: string } | null
+    return { active: s.tripId, list: [{ tripId: s.tripId, memberId: s.memberId, slug: s.slug, name: cached?.name ?? s.slug }] }
   } catch {
-    return null
+    return { active: null, list: [] }
   }
 }
 
-const session = ref<LocalSession | null>(typeof window !== 'undefined' ? read() : null)
+const store = ref<Stored>(typeof window !== 'undefined' ? read() : { active: null, list: [] })
 
-function persist(s: LocalSession | null) {
-  session.value = s
+function persist(next: Stored) {
+  store.value = next
   try {
-    if (s) localStorage.setItem(KEY, JSON.stringify(s))
-    else localStorage.removeItem(KEY)
+    localStorage.setItem(KEY, JSON.stringify(next))
+    localStorage.removeItem(LEGACY_KEY)
+    localStorage.removeItem('viaje-publico')
   } catch {
     /* modo privado: la sesión dura lo que dure la pestaña */
   }
 }
 
-async function ensureAnonymous() {
-  const client = sb()
-  const { data } = await client.auth.getSession()
-  if (data.session) return
-  const { error } = await client.auth.signInAnonymously()
-  if (error) throw new Error(error.message.includes('fetch') ? 'Necesitás conexión para entrar la primera vez.' : error.message)
-}
+const session = computed(() => store.value.list.find(s => s.tripId === store.value.active) ?? null)
 
-type JoinResult = { trip_id: string; member_id: string } | { error: string }
-
-function handle(slug: string, data: JoinResult | null, error: { message: string } | null): string | null {
-  if (error) return error.message.includes('Demasiados') ? error.message : 'No se pudo entrar. ¿Tenés conexión?'
-  if (!data) return 'No se pudo entrar.'
-  if ('error' in data) return data.error
-  persist({ tripId: data.trip_id, memberId: data.member_id, slug, joinedAt: new Date().toISOString() })
-  return null
+/** Trae de la base en qué viajes está esta cuenta. Sin señal, queda lo guardado. */
+async function refreshTrips(): Promise<'ok' | 'offline'> {
+  const { data, error } = await sb().rpc('my_trips')
+  if (error || !Array.isArray(data)) return 'offline'
+  const list = (data as RemoteTrip[]).map(t => ({ tripId: t.trip_id, memberId: t.member_id, slug: t.slug, name: t.name }))
+  const active = list.some(s => s.tripId === store.value.active) ? store.value.active : list[0]?.tripId ?? null
+  persist({ active, list })
+  return 'ok'
 }
 
 export function useSession() {
-  const slug = useRuntimeConfig().public.tripSlug as string
-
-  async function fetchPublicTrip(): Promise<{ id: string; name: string; members: PublicMember[] } | null> {
+  /** Devuelve el error, si hubo. */
+  async function signIn(email: string, password: string): Promise<string | null> {
     try {
-      await ensureAnonymous()
-      const { data, error } = await sb().rpc('get_trip_public', { p_slug: slug })
-      if (error || !data) return null
-      localStorage.setItem('viaje-publico', JSON.stringify(data))
-      return data
+      const { error } = await sb().auth.signInWithPassword({ email: email.trim(), password })
+      if (error) return /invalid/i.test(error.message) ? 'Mail o contraseña incorrectos.' : 'No se pudo entrar. ¿Tenés conexión?'
+      // Lo privado de quien usaba el celular antes no le tiene que quedar a esta cuenta.
+      await wipePrivate()
+      if ((await refreshTrips()) === 'offline') return 'No se pudo entrar. ¿Tenés conexión?'
+      if (!store.value.list.length) return 'Tu cuenta todavía no está en ningún viaje. Pedile a quien la creó que te sume.'
+      return null
     } catch {
-      const cached = localStorage.getItem('viaje-publico')
-      return cached ? JSON.parse(cached) : null
+      return 'Necesitás conexión para entrar la primera vez.'
     }
   }
 
-  async function joinWithPin(memberId: string, pin: string): Promise<string | null> {
-    try {
-      await ensureAnonymous()
-      const { data, error } = await sb().rpc('join_with_pin', { p_slug: slug, p_member_id: memberId, p_pin: pin.trim() })
-      return handle(slug, data, error)
-    } catch (e) {
-      return (e as Error).message
-    }
+  function setActive(tripId: string) {
+    if (store.value.list.some(s => s.tripId === tripId)) persist({ ...store.value, active: tripId })
   }
 
-  /** "Cambiar de persona": solo si no quedan cambios sin mandar (si no, se anotarían a nombre de otra). */
-  async function canSwitch(): Promise<boolean> {
+  /** Cerrar sesión: solo si no quedan cambios sin mandar (si no, se perderían). */
+  async function canSignOut(): Promise<boolean> {
     return (await getDb().outbox.count()) === 0
   }
 
-  async function signOut(opts: { wipe?: boolean } = {}) {
-    persist(null)
-    if (opts.wipe) await wipeLocal()
-    else await wipePrivate()
+  async function signOut() {
+    persist({ active: null, list: [] })
+    await wipePrivate()
+    await sb().auth.signOut().catch(() => {})
   }
 
   return {
-    session: readonly(session),
+    session,
+    sessions: computed(() => store.value.list),
     isLoggedIn: computed(() => !!session.value),
     memberId: computed(() => session.value?.memberId ?? ''),
     tripId: computed(() => session.value?.tripId ?? ''),
-    fetchPublicTrip,
-    joinWithPin,
-    canSwitch,
+    signIn,
+    refreshTrips,
+    setActive,
+    canSignOut,
     signOut,
   }
 }

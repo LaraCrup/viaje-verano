@@ -77,7 +77,7 @@ const when = computed(() => {
 
       <!-- Sin revelar: no se ve nada -->
       <section v-if="phase === 'closed'" class="mt-3">
-        <div class="grid aspect-[4/3] w-full place-items-center rounded-[var(--radius-card)] bg-amethyst text-center">
+        <div class="grid aspect-4/3 w-full place-items-center rounded-(--radius-card) bg-amethyst text-center">
           <div class="px-6">
             <span class="text-[40px]" aria-hidden="true">🎞️</span>
             <p class="mt-2 font-display text-[18px] font-extrabold text-white">Sin revelar</p>

@@ -159,7 +159,7 @@ const greeting = computed(() => {
     <NuxtLink
       v-if="phase?.phase === 'during' && place?.country === 'IL' && [5, 6].includes(weekday)"
       to="/info"
-      class="mt-3 flex gap-3 rounded-[var(--radius-card)] bg-violet-soft p-4"
+      class="mt-3 flex gap-3 rounded-(--radius-card) bg-violet-soft p-4"
     >
       <span class="text-[20px] leading-none" aria-hidden="true">🕯️</span>
       <span>
@@ -172,7 +172,7 @@ const greeting = computed(() => {
     <NuxtLink
       v-if="phase?.phase === 'during' && camRoll.canShoot && !camShotToday"
       to="/camara"
-      class="mt-3 flex items-center gap-3 rounded-[var(--radius-card)] bg-amethyst p-4 text-white"
+      class="mt-3 flex items-center gap-3 rounded-(--radius-card) bg-amethyst p-4 text-white"
     >
       <span class="text-[22px] leading-none" aria-hidden="true">📸</span>
       <span class="min-w-0 flex-1">
@@ -188,7 +188,7 @@ const greeting = computed(() => {
     <NuxtLink
       v-else-if="camRevealOpen && camPending"
       to="/camara/revelado"
-      class="mt-3 flex items-center gap-3 rounded-[var(--radius-card)] bg-amethyst p-4 text-white"
+      class="mt-3 flex items-center gap-3 rounded-(--radius-card) bg-amethyst p-4 text-white"
     >
       <span class="text-[22px] leading-none" aria-hidden="true">🎞️</span>
       <span class="min-w-0 flex-1">
@@ -202,7 +202,7 @@ const greeting = computed(() => {
     <NuxtLink
       v-if="phase?.phase === 'during' && envelopesPending.length"
       to="/sobres"
-      class="mt-3 flex items-center gap-3 rounded-[var(--radius-card)] bg-primary-soft p-4"
+      class="mt-3 flex items-center gap-3 rounded-(--radius-card) bg-primary-soft p-4"
     >
       <span class="text-[22px] leading-none" aria-hidden="true">💌</span>
       <span class="min-w-0 flex-1">
@@ -211,7 +211,7 @@ const greeting = computed(() => {
       </span>
       <NavIcon name="chevron" :size="18" class="shrink-0 text-ink-soft" />
     </NuxtLink>
-    <NuxtLink v-if="envelopesOpen" to="/sobres/final" class="mt-3 flex items-center gap-3 rounded-[var(--radius-card)] bg-primary p-4 text-white">
+    <NuxtLink v-if="envelopesOpen" to="/sobres/final" class="mt-3 flex items-center gap-3 rounded-(--radius-card) bg-primary p-4 text-white">
       <span class="text-[22px] leading-none" aria-hidden="true">💌</span>
       <span class="min-w-0 flex-1">
         <span class="block font-display font-extrabold">Se abren los sobres</span>

@@ -43,7 +43,7 @@ onMounted(() => {
     </nav>
 
     <section v-for="{ chapter, days, members } in chapters" :key="chapter.id" class="mb-7">
-      <div class="relative mb-3 flex items-center gap-3 rounded-[20px] px-4 py-3 shadow-[0_10px_24px_-14px_rgb(47_24_71/0.6)]" :style="{ background: chapter.color, color: textOn(chapter.color) }">
+      <div class="relative mb-3 flex items-center gap-3 rounded-[20px] px-4 py-3 shadow-[0_10px_24px_-14px_color-mix(in_srgb,var(--color-amethyst)_60%,transparent)]" :style="{ background: chapter.color, color: textOn(chapter.color) }">
         <span class="text-[26px]" aria-hidden="true">{{ chapter.emoji }}</span>
         <div class="min-w-0 flex-1">
           <h2>{{ chapter.name }}</h2>
@@ -59,7 +59,7 @@ onMounted(() => {
       <ol class="relative ml-3 space-y-3 border-l-[3px] border-dashed pl-5" :style="{ borderColor: chapter.color }">
         <li v-for="d in days" :id="`dia-${d.date}`" :key="d.id" class="relative">
           <span
-            class="absolute -left-[31px] top-4 h-4 w-4 rounded-full border-[3px]"
+            class="absolute -left-7.75 top-4 h-4 w-4 rounded-full border-[3px]"
             :style="{ background: d.date === today ? chapter.color : '#ffffff', borderColor: chapter.color }"
             aria-hidden="true"
           />
@@ -81,7 +81,7 @@ onMounted(() => {
                 <span>{{ t.code ? `${t.code} · ` : '' }}{{ transportTitle(t) }}</span>
               </li>
               <li v-for="p in plansByDay.get(d.id) ?? []" :key="p.id" class="flex gap-2">
-                <span class="w-[42px] shrink-0 tabular text-ink-soft">{{ p.start_time ?? '·' }}</span>
+                <span class="w-10.5 shrink-0 tabular text-ink-soft">{{ p.start_time ?? '·' }}</span>
                 <span>{{ p.title }}</span>
               </li>
             </ul>

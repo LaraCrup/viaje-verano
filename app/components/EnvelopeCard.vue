@@ -64,10 +64,10 @@ async function onPhotos(ev: Event) {
 
   <!-- Cerrado -->
   <button v-else-if="!row" type="button" class="group block w-full text-left" @click="tap">
-    <span class="relative block aspect-[8/5] overflow-hidden rounded-[var(--radius-card)] bg-[#f9d9e5] shadow-[var(--shadow-lift)] transition-transform group-active:scale-[0.98]">
+    <span class="relative block aspect-8/5 overflow-hidden rounded-(--radius-card) bg-[color-mix(in_srgb,var(--color-blush)_50%,white)] shadow-(--shadow-lift) transition-transform group-active:scale-[0.98]">
       <svg viewBox="0 0 320 200" preserveAspectRatio="none" class="absolute inset-0 h-full w-full" aria-hidden="true">
-        <path d="M0 200 L130 98 L160 118 L190 98 L320 200 Z" fill="#fbe6ee" />
-        <path d="M0 0 L160 122 L320 0 Z" fill="#f9b3d1" />
+        <path d="M0 200 L130 98 L160 118 L190 98 L320 200 Z" style="fill:color-mix(in srgb, var(--color-blush) 30%, white)" />
+        <path d="M0 0 L160 122 L320 0 Z" style="fill:var(--color-blush)" />
         <path d="M0 0 L160 122 L320 0" fill="none" stroke="#fff" stroke-width="2" opacity="0.7" />
       </svg>
       <span class="absolute left-1/2 top-[56%] grid h-16 w-16 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-primary text-[26px] shadow-[0_3px_0_var(--color-primary-edge)]" aria-hidden="true">💌</span>
@@ -94,7 +94,7 @@ async function onPhotos(ev: Event) {
           <FileThumb :path="p" :size="92" />
           <button type="button" class="absolute -right-2 -top-2 grid h-8 w-8 place-items-center rounded-full bg-ink text-[16px] text-white" aria-label="Sacar esta foto" @click="removePhoto(row, p)">×</button>
         </div>
-        <label v-if="photos.length < photosWanted" class="grid h-[92px] w-[92px] cursor-pointer place-items-center rounded-xl border-2 border-dashed border-line text-center text-[13px] font-bold text-ink-soft">
+        <label v-if="photos.length < photosWanted" class="grid h-23 w-23 cursor-pointer place-items-center rounded-xl border-2 border-dashed border-line text-center text-[13px] font-bold text-ink-soft">
           {{ busy ? 'Guardando…' : '+ Foto' }}
           <input type="file" accept="image/*" class="sr-only" :multiple="photosWanted > 1" :disabled="busy" @change="onPhotos">
         </label>

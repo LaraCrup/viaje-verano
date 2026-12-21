@@ -5,7 +5,7 @@ import { prefetchFiles } from '~/sync/files'
 const router = useRouter()
 const { data, me } = useTripData()
 const { state, syncNow } = useSync()
-const { canSwitch, signOut } = useSession()
+const { sessions, canSignOut, signOut } = useSession()
 const { show } = useToast()
 const nuxtApp = useNuxtApp()
 
@@ -77,11 +77,12 @@ async function clearFailed() {
   failed.value = []
 }
 
-async function switchPerson() {
-  if (!(await canSwitch())) {
+async function logOut() {
+  if (!(await canSignOut())) {
     show('Todavía hay cambios sin mandar. Conectate un momento y probá de nuevo.', 'warn')
     return
   }
+  stopSync()
   await signOut()
   router.push('/entrar')
 }
@@ -104,8 +105,16 @@ function install() {
     <section v-if="me" class="card flex items-center gap-3">
       <MemberAvatar :member="me" :size="44" />
       <p class="min-w-0 flex-1 text-[16px] font-bold">{{ me.name }}</p>
-      <button type="button" class="min-h-11 shrink-0 px-1 text-[14px] font-semibold text-primary-dark" @click="switchPerson">Cambiar usuario</button>
+      <button type="button" class="min-h-11 shrink-0 px-1 text-[14px] font-semibold text-primary-dark" @click="logOut">Cerrar sesión</button>
     </section>
+
+    <!-- Viajes -->
+    <template v-if="sessions.length > 1">
+      <h2 class="section-title">Mis viajes</h2>
+      <section class="card">
+        <TripSwitcher />
+      </section>
+    </template>
 
     <!-- Secciones -->
     <nav v-for="g in SECTIONS" :key="g.title" :aria-label="g.title">

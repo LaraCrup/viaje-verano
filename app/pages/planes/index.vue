@@ -324,7 +324,7 @@ function pollFromGroup(label: string, items: Plan[]) {
           </select>
           <p class="mt-1 text-[12px] text-ink-soft">Solo la ven y la votan las que van a esa etapa.</p>
         </div>
-        <label class="flex min-h-11 items-center gap-3 font-semibold"><input v-model="pollForm.multiple" type="checkbox" class="h-6 w-6 accent-[#c62e65]"> Se puede elegir más de una</label>
+        <label class="flex min-h-11 items-center gap-3 font-semibold"><input v-model="pollForm.multiple" type="checkbox" class="h-6 w-6 accent-berry"> Se puede elegir más de una</label>
         <div><label for="v-close" class="field-label">Cierra (opcional)</label><input id="v-close" v-model="pollForm.closes" type="datetime-local" class="input"></div>
         <button type="submit" class="btn btn-primary btn-block">Crear votación</button>
       </form>

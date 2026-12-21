@@ -23,7 +23,6 @@ export default defineNuxtConfig({
     public: {
       supabaseUrl: '',
       supabaseKey: '',
-      tripSlug: 'viaje-2026',
       // Clave pública de los avisos (la privada es un secret de la edge function "avisos").
       vapidKey: 'BKro06DRUfQSp0GFbo6izYj1lYaFKgg1nvQjb8S90WT3AThcWCYhaYNTPlqUYaURnl7l84pmRNkdEphbnUhYlhQ',
     },

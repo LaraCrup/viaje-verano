@@ -7,7 +7,7 @@ const initials = computed(() => (props.member?.name ?? '?').slice(0, 2))
 
 <template>
   <span
-    class="inline-grid shrink-0 place-items-center rounded-full font-extrabold shadow-[0_0_0_2px_#fff,0_2px_6px_-2px_rgb(47_24_71/0.45)]"
+    class="inline-grid shrink-0 place-items-center rounded-full font-extrabold shadow-[0_0_0_2px_#fff,0_2px_6px_-2px_color-mix(in_srgb,var(--color-amethyst)_45%,transparent)]"
     :class="ring ? 'outline-2 outline-offset-2 outline-primary' : ''"
     :style="{
       width: `${size}px`,

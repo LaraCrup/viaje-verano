@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
-const PIN = process.env.TEST_PIN ?? ''
+// Cuentas locales: {nombre}@test.local con esta contraseña, sumadas con add_to_trip.
+const PASSWORD = process.env.TEST_PASSWORD ?? ''
 const SHOTS = process.env.E2E_SHOTS
 
 async function shot(page: Page, name: string, project: string) {
@@ -9,14 +10,13 @@ async function shot(page: Page, name: string, project: string) {
 
 async function login(page: Page, who: string) {
   await page.goto('/entrar')
-  await page.getByRole('button', { name: who, exact: true }).click()
-  await page.getByLabel('PIN del grupo').fill(PIN)
-  await page.getByRole('button', { name: `Entrar como ${who}` }).click()
-  await page.getByRole('button', { name: 'Empezar' }).click()
+  await page.getByLabel('Mail').fill(`${who.toLowerCase()}@test.local`)
+  await page.getByLabel('Contraseña').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
   await expect(page.getByText('Tu balance')).toBeVisible({ timeout: 15_000 })
 }
 
-test.skip(!PIN, 'Falta TEST_PIN')
+test.skip(!PASSWORD, 'Falta TEST_PASSWORD')
 
 test('planes: sumar ideas, votar y pasar a un día', async ({ page }, info) => {
   await login(page, 'Solcha')

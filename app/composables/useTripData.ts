@@ -7,6 +7,7 @@ import type {
   Attachment, CameraShot, Chapter, ChecklistItem, CountryInfo, Day, Envelope, Expense, Food, GameResult, Member, MemeEntry, MemeGame, MemeVote,
   Place, Plan, Poll, PollOption, PollVote, RouletteSpin, Settlement, Stay, Transport, Trip, Video, WishlistItem,
 } from '#shared/types/domain'
+import { chapterIncludes } from '#shared/trip/scope'
 import { uuid } from '~/lib/supabase'
 import { getDb, type SyncTable } from '~/sync/db'
 import { enqueue, restore, softDelete } from '~/sync/outbox'
@@ -85,24 +86,26 @@ export function loadTripData(tripId: string) {
     'polls', 'poll_options', 'poll_votes', 'checklist_items', 'country_info', 'videos', 'camera_shots',
     'envelopes', 'roulette_spins', 'game_results', 'meme_games', 'meme_entries', 'meme_votes', 'foods', 'wishlist_items',
   ]
+  // Al cambiar de viaje, lo nuevo entra todo junto cuando llegó cada tabla: nunca se ve
+  // mezclado con el viaje anterior ni pasa por la pantalla de carga.
+  const staged: Record<string, unknown> = {}
   let pending = lists.length + 1
-  const done = () => {
-    if (--pending <= 0) tripData.loaded = true
+  const apply = (key: string, value: unknown) => {
+    if (current !== tripId) return
+    if (pending > 0) {
+      if (!(key in staged)) pending--
+      staged[key] = value
+      if (pending === 0) Object.assign(tripData, staged, { loaded: true })
+      return
+    }
+    ;(tripData as any)[key] = value
   }
-  subs.push(liveQuery(() => db.trips.get(tripId)).subscribe(t => {
-    tripData.trip = (t as unknown as Trip) ?? null
-    done()
-  }))
+  subs.push(liveQuery(() => db.trips.get(tripId)).subscribe(t => apply('trip', (t as unknown as Trip) ?? null)))
   for (const key of lists) {
-    let first = true
     subs.push(
-      liveQuery(() => db.table_(key as SyncTable).where('trip_id').equals(tripId).filter(r => !r.deleted_at).toArray()).subscribe(rows => {
+      liveQuery(() => (key === 'wishlist_items' ? db.wishlist_items.toCollection() : db.table_(key as SyncTable).where('trip_id').equals(tripId)).filter(r => !r.deleted_at).toArray()).subscribe(rows => {
         const sort = SORTS[key]
-        ;(tripData as any)[key] = sort ? rows.sort(sort) : rows
-        if (first) {
-          first = false
-          done()
-        }
+        apply(key, sort ? rows.sort(sort) : rows)
       }),
     )
   }
@@ -111,7 +114,8 @@ export function loadTripData(tripId: string) {
 /** Guardar (crear o editar) desde la UI: queda en el celular y se manda cuando haya señal. */
 export async function saveRow<T extends Record<string, any>>(table: SyncTable, row: T & { id?: string }) {
   const { tripId } = useSession()
-  const full = { ...row, id: row.id || uuid(), trip_id: tripId.value }
+  // Lo que ya existe queda en su viaje (la wishlist se edita desde cualquiera).
+  const full = { ...row, id: row.id || uuid(), trip_id: row.trip_id || tripId.value }
   const saved = await enqueue(table, full)
   syncSoon()
   return saved
@@ -160,10 +164,16 @@ export function useTripData() {
     return memberById.value.get(id)?.name ?? '¿?'
   }
 
+  /**
+   * La etapa de una fecha. Puede haber dos en paralelo (una parte del grupo en cada ciudad):
+   * gana la de quien está usando el celular.
+   */
   function chapterForDate(date: string) {
     const day = dayByDate.value.get(date)
-    if (day?.chapter_id) return chapterById.value.get(day.chapter_id) ?? null
-    return tripData.chapters.find(c => c.start_date <= date && date <= c.end_date) ?? null
+    const own = day?.chapter_id ? chapterById.value.get(day.chapter_id) ?? null : null
+    if (own && chapterIncludes(own, memberId.value)) return own
+    const onDate = tripData.chapters.filter(c => c.start_date <= date && date <= c.end_date)
+    return onDate.find(c => chapterIncludes(c, memberId.value)) ?? own ?? onDate[0] ?? null
   }
 
   function placeForDate(date: string) {

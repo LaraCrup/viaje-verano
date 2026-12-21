@@ -254,7 +254,7 @@ const payerOptions = computed(() => members.value.map(m => ({ id: m.id, name: m.
         >
         <div class="relative shrink-0">
           <label for="currency" class="sr-only">Moneda</label>
-          <select id="currency" :value="currency" class="input w-[104px] appearance-none pr-9 font-semibold" @change="onCurrencyPick">
+          <select id="currency" :value="currency" class="input w-26 appearance-none pr-9 font-semibold" @change="onCurrencyPick">
             <option v-for="c in currencyOptions" :key="c" :value="c">{{ c }}</option>
             <option :value="OTHER">Otra…</option>
           </select>

@@ -13,7 +13,7 @@ const activeIndex = computed(() => Math.max(0, items.findIndex(it => it.match(ro
 </script>
 
 <template>
-  <div class="mx-auto min-h-dvh max-w-[560px] pb-nav">
+  <div class="mx-auto min-h-dvh max-w-140 pb-nav">
     <SyncBanner />
     <LiveLayer />
     <FileViewer />
@@ -23,10 +23,10 @@ const activeIndex = computed(() => Math.max(0, items.findIndex(it => it.match(ro
       </main>
     </PullToRefresh>
     <nav
-      class="safe-bottom fixed inset-x-0 bottom-0 z-30 select-none bg-card/95 shadow-[0_-8px_24px_-14px_rgb(47_24_71/0.4)] backdrop-blur"
+      class="safe-bottom fixed inset-x-0 bottom-0 z-30 select-none bg-card/95 shadow-[0_-8px_24px_-14px_color-mix(in_srgb,var(--color-amethyst)_40%,transparent)] backdrop-blur"
       aria-label="Secciones"
     >
-      <ul class="relative mx-auto flex max-w-[560px] justify-between px-1 pt-1">
+      <ul class="relative mx-auto flex max-w-140 justify-between px-1 pt-1">
         <!-- Indicador que se desliza. Tiene la misma estructura que cada pestaña (ícono + texto invisible),
              así la burbuja queda exactamente detrás del ícono. Al moverse se estira un poco. -->
         <li

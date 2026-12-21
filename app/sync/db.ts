@@ -195,9 +195,3 @@ export async function wipePrivate() {
     await db.meta.filter(m => m.key.startsWith('cursor:') && m.key.split(':')[2] === t).delete()
   }
 }
-
-/** Borra todo lo local (al salir del viaje). */
-export async function wipeLocal() {
-  const db = getDb()
-  await Promise.all(db.tables.map(t => t.clear()))
-}

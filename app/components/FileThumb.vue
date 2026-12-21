@@ -25,7 +25,7 @@ onBeforeUnmount(() => {
   <button
     v-if="url"
     type="button"
-    class="inline-grid shrink-0 place-items-center overflow-hidden rounded-xl bg-white shadow-[0_0_0_3px_#fff,0_4px_10px_-4px_rgb(47_24_71/0.45)]"
+    class="inline-grid shrink-0 place-items-center overflow-hidden rounded-xl bg-white shadow-[0_0_0_3px_#fff,0_4px_10px_-4px_color-mix(in_srgb,var(--color-amethyst)_45%,transparent)]"
     :style="{ width: `${size}px`, height: `${size}px` }"
     :aria-label="`Abrir ${name ?? (isPdf ? 'PDF' : 'foto')}`"
     @click="view({ path, name, pdf: isPdf })"

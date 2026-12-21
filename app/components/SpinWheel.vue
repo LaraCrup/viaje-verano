@@ -22,7 +22,7 @@ const slice = (i: number) => `M100 100 L${point(i * seg.value, 94)} A94 94 0 ${s
 </script>
 
 <template>
-  <div class="relative mx-auto w-full max-w-[300px]" aria-hidden="true">
+  <div class="relative mx-auto w-full max-w-75" aria-hidden="true">
     <div class="absolute -top-1 left-1/2 z-10 h-0 w-0 -translate-x-1/2 border-x-[12px] border-t-[20px] border-x-transparent border-t-white" />
     <svg viewBox="0 0 200 200" :style="{ transform: `rotate(${angle}deg)`, transition: `transform ${ms}ms cubic-bezier(0.12, 0.7, 0.12, 1)` }">
       <circle cx="100" cy="100" r="98" fill="#fff" />
